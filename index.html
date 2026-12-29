@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no"/>
+  <meta name="theme-color" content="#081935"/>
+  <title>Quinn Psycho Killer</title>
+  <link rel="icon" href="/paw.svg">
+  <link rel="preload" href="/art/menu.webp" as="image"/>
+  <link rel="preload" href="/art/logo.webp" as="image"/>
+</head>
+<body>
+ <main id="app">
+  <canvas id="world"></canvas>
+  <div id="cover"><div class="art"></div><div id="embers"></div></div>
+  <div id="hud" hidden>
+   <div id="vignette"></div>
+   <div id="stats">
+    <div id="life"><div id="hearts"></div><div id="energy"><div></div></div></div>
+    <div id="badge"></div>
+    <div id="quest"><div id="objective"></div><div id="counter"></div></div>
+   </div>
+   <div id="compass"><div id="bearing"></div><div id="waypoint"><div></div><label></label></div></div>
+   <div id="map"><canvas width="320" height="320"></canvas><span>N</span></div>
+   <div id="moves"></div>
+   <div id="boss"></div>
+   <div id="context"></div><div id="notice"></div>
+   <div id="touch">
+    <div id="stick"><div></div></div>
+    <div id="act"></div>
+   </div>
+  </div>
+  <section id="panel"></section>
+  <aside id="tools"></aside>
+  <div id="flash"></div>
+ </main>
+ <script type="module" src="/src/main.js"></script>
+</body>
+</html>

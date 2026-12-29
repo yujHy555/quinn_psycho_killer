@@ -1,0 +1,25 @@
+{
+  "name": "quinn-psycho-killer",
+  "version": "1.0.0",
+  "description": "Quinn Psycho Killer, a two-era third-person platform adventure",
+  "scripts": {
+    "test": "node --test",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "portable": "vite build && node scripts/portable.mjs",
+    "sculpt": "node scripts/export.mjs",
+    "export-art": "node scripts/export.mjs --edited"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource/lilita-one": "^6.0.0",
+    "@fontsource/nunito-sans": "^6.0.1",
+    "cannon-es": "^0.20.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "vite": "^7.3.3"
+  },
+  "private": true
+}
