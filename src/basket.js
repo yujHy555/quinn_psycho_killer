@@ -1,3 +1,19 @@
+import { Quaternion, Vector3 } from 'three'
+const right = new Vector3(1, 0, 0)
+const up = new Vector3(0, 1, 0)
+const back = new Vector3(0, 0, 1)
+const rotation = new Quaternion()
+const offset = new Vector3()
+
+// Turn around the normal to the plywood, then flip about the cart's axle.
+// A world-space yaw would put the wheels on the wrong side of the wall.
+export function skateRotation(q, p) {
+  q.setFromAxisAngle(right, p.pitch).multiply(rotation.setFromAxisAngle(up, -p.yaw))
+  if (p.spin) q.multiply(rotation.setFromAxisAngle(right, p.spin))
+  if (p.bank) q.multiply(rotation.setFromAxisAngle(back, p.bank))
+  return q
+}
+
 // One local transform for the chassis, rider, trim and both exhaust outlets.
 export function chassis(frame, cart, player, scaled = true) {
   const p = player
@@ -11,19 +27,17 @@ export function chassis(frame, cart, player, scaled = true) {
   )
   frame.position.set(cart.x, cart.y + (cart.heave || 0), cart.z)
   const twist = p.riding ? p.twist || 0 : 0
-  // Rotate around the rider's centre of mass and return to the same axle line.
-  const spin = p.skating ? p.spin || 0 : 0
-  if (spin) {
-    const pitch = cart.pitch || 0
-    frame.position.y += 0.66 * (Math.cos(pitch) - Math.cos(pitch + spin))
-    frame.position.z += 0.66 * (Math.sin(pitch) - Math.sin(pitch + spin))
+  if (p.skating) {
+    skateRotation(frame.quaternion, p)
+    // Keep the centre of mass fixed through a somersault.
+    if (p.spin) {
+      frame.position.y += 0.66 * Math.cos(p.pitch)
+      frame.position.z += 0.66 * Math.sin(p.pitch)
+      frame.position.addScaledVector(offset.copy(up).applyQuaternion(frame.quaternion), -0.66)
+    }
+    return
   }
-  frame.rotation.set(
-    (cart.pitch || 0) + spin,
-    -cart.yaw - twist,
-    (cart.bank || 0) - twist * 0.38,
-    'YXZ',
-  )
+  frame.rotation.set(cart.pitch || 0, -cart.yaw - twist, (cart.bank || 0) - twist * 0.38, 'YXZ')
 }
 export const matTop = 0.557
 export const exhaust = (side, can) =>

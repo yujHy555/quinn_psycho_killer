@@ -577,15 +577,21 @@ export function trolley(scene, game) {
         continue
       }
       const wheelHeight = game.springs[n].ground ?? y
-      const extension = p.grounded
-        ? clamp(
-            (wheelHeight - y - (cart.heave || 0)) / 0.5 +
-              pivot.position.z * frame.rotation.x -
-              pivot.position.x * frame.rotation.z,
-            -0.142,
-            0.142,
-          )
-        : -0.021
+      // The halfpipe pose already includes the slope. Street suspension
+      // samples are stale there, so only compensate for body roll.
+      const extension = p.skating
+        ? p.grounded
+          ? -pivot.position.x * p.bank
+          : -0.021
+        : p.grounded
+          ? clamp(
+              (wheelHeight - y - (cart.heave || 0)) / 0.5 +
+                pivot.position.z * frame.rotation.x -
+                pivot.position.x * frame.rotation.z,
+              -0.142,
+              0.142,
+            )
+          : -0.021
       pivot.position.y += (extension - pivot.position.y) * (1 - Math.exp(-dt * 29))
       wheel.rotation.x -= dt * Math.min(39, p.speed / 0.061) * Math.sign(p.drive)
       let target = (p.drive < 0 ? Math.PI : 0) + (end < 0 ? clamp(-turn * 0.165, -0.57, 0.57) : 0)

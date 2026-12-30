@@ -101,6 +101,7 @@ import { Input } from '../src/input.js'
 test('standard pad uses RT only for throttle and RB only for nitro', () => {
   const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }))
   let centered = 0
+  const axes = [0, 0, 0, 0]
   const nav = globalThis.navigator
   const original = Object.getOwnPropertyDescriptor(nav, 'getGamepads')
   const input = Object.assign(Object.create(Input.prototype), {
@@ -113,7 +114,7 @@ test('standard pad uses RT only for throttle and RB only for nitro', () => {
   })
   Object.defineProperty(nav, 'getGamepads', {
     configurable: true,
-    value: () => [{ axes: [0, 0, 0, 0], buttons }],
+    value: () => [{ axes, buttons }],
   })
   try {
     buttons[7] = { value: 1, pressed: true }
@@ -132,6 +133,28 @@ test('standard pad uses RT only for throttle and RB only for nitro', () => {
     buttons[5] = { value: 0, pressed: false }
     input.poll(0.016)
     assert.equal(input.sample(0, true).sprint, false)
+    buttons[7] = { value: 0, pressed: false }
+    for (const key of [12, 14, 3]) buttons[key] = { value: 1, pressed: true }
+    input.poll(0.016)
+    const first = input.sample(0, true)
+    assert.equal(first.x, -1)
+    assert.equal(first.z, -1)
+    assert.equal(first.use, true)
+    input.poll(0.016)
+    assert.ok(!input.sample(0, true).use)
+    for (const key of [12, 14, 3]) buttons[key] = { value: 0, pressed: false }
+    for (const dir of [-1, 1]) {
+      axes[0] = dir
+      axes[1] = 0.27
+      input.poll(0.016)
+      const steer = input.sample(0, true)
+      assert.equal(steer.x, dir)
+      assert.equal(steer.z, 0)
+      buttons[6] = { value: 1, pressed: true }
+      input.poll(0.016)
+      assert.equal(input.sample(0, true).z, 1)
+      buttons[6] = { value: 0, pressed: false }
+    }
   } finally {
     if (original) Object.defineProperty(nav, 'getGamepads', original)
     else delete nav.getGamepads

@@ -1,3 +1,4 @@
+import { skateRotation } from './basket.js'
 import * as T from 'three'
 import {clamp} from './sim.js'
 // Clamped flexible cantilever with a tethered fabric grid. Local coordinates
@@ -14,7 +15,10 @@ export class Pennant {
  step(p,dt,time){
   if(!dt)return
   const vel=new T.Vector3(p.vx||0,p.vy||0,p.vz||0)
-  const q=new T.Quaternion().setFromEuler(new T.Euler((p.pitch||0)+(p.spin||0),-p.yaw,p.bank||0,'YXZ')).invert()
+  const q=new T.Quaternion()
+  if(p.skating)skateRotation(q,p)
+  else q.setFromEuler(new T.Euler(p.pitch||0,-p.yaw,p.bank||0,'YXZ'))
+  q.invert()
   const force=this.prior.clone().sub(vel).multiplyScalar(1/dt).clampLength(0,65).applyQuaternion(q)
   this.prior.copy(vel)
   this.inertia.lerp(force,1-Math.exp(-26*dt))

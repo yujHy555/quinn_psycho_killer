@@ -1,3 +1,4 @@
+import { pipe, summit } from './hill.js'
 import { taxiClearance, taxiPose, bridgePullback } from './sightline.js'
 import { reflections } from './finishes.js'
 import { workshopProbe } from './workshopProbe.js'
@@ -144,10 +145,11 @@ function atmosphere(scene, sky, moon, game) {
       m.emissive.set('#ffbb61')
       m.emissiveIntensity = (1 - day) * [0.06, 3.9, 0.07, 4.15, 0.23][i]
     })
-    if (finish.gallery) {
-      finish.gallery.uniforms.night.value = 1 - day
-      finish.gallerySpill.opacity = (1 - day) * 0.48
+    if (finish.shopNight) {
+      finish.shopNight.value = 1 - day
+      finish.shopSpill.opacity = (1 - day) * 0.48
     }
+    if (finish.gallery) finish.gallery.uniforms.night.value = 1 - day
     finish.lamp.emissiveIntensity = 0.04 + (1 - day) * 4.8
   }
 }
@@ -301,6 +303,8 @@ export class View {
           if (value?.isTexture && value.image && !value.isRenderTargetTexture) textures.add(value)
     })
     textures.add(galleryCube)
+    for (const room of [finish.rooms0, finish.rooms1, finish.rooms2, finish.rooms3])
+      textures.add(room.map)
     for (const map of textures) {
       this.renderer.initTexture(map)
       await progress()
@@ -417,33 +421,60 @@ export class View {
     const p = this.game.p,
       camera = this.camera
     if (p.skating) {
-      // Track from the open side, pan into the run and crane above the coping.
-      const air = Math.max(0, p.y - 36)
-      const look = V(p.x, p.y + elevation(p.x, p.z) + 0.94, p.z + clamp(p.vz * 0.093, -1.55, 1.55))
-      const side = V(
-        p.x - 10.7 - air * 0.19,
-        look.y + 3.5 + air * 0.04,
-        look.z + (-275 - p.z) * 0.43 + 3.4,
+      // A three-quarter chase angle on the flat swings to a side shot
+      // at the lip. Stay inside the coping as the rider drops back in.
+      const air = Math.max(0, p.y - summit - pipe.r)
+      const rise = clamp((Math.abs(p.s) - 2.5) / 16, 0, 1)
+      const wall = rise * rise * (3 - 2 * rise)
+      const scale = [0.8, 0.91, 1][this.zoom] * clamp(0.94 / camera.aspect, 1, 1.29)
+      const lead = p.exiting ? 0.075 : 0.105
+      const look = V(
+        p.x + p.vx * lead,
+        p.y + elevation(p.x, p.z) + 0.92 + clamp(p.vy * 0.051, -0.62, 0.84),
+        p.z + clamp(p.vz * lead, -1.7, 1.7),
       )
       if (!this.filming) {
-        this.focus.copy(look)
         this.filming = true
+        this.skateAzimuth = this.yaw
       }
-      this.focus.lerp(look, 1 - Math.exp(-dt * 16))
-      camera.position.lerp(side, 1 - Math.exp(-dt * 8.7))
-      this.yaw = Math.atan2(this.focus.x - camera.position.x, camera.position.z - this.focus.z)
-      camera.fov = damp(camera.fov, 48 + Math.min(9, p.speed * 0.27), 6, dt)
+      // Interpolate the direction of the boom, not its endpoints. Crossing
+      // the cart during a 180 would briefly put the camera inside Quinn.
+      const offsetX = p.camSide * (2.75 + wall * 5.25) - p.vx * 0.12 * (1 - wall)
+      const offsetZ = 7 * Math.cos(p.yaw) * (1 - wall) + wall * 1.78 * Math.sign(p.s)
+      const targetYaw = p.exiting ? p.yaw : Math.atan2(-offsetX, offsetZ)
+      this.skateAzimuth +=
+        angle(targetYaw - this.skateAzimuth) * (1 - Math.exp(-dt * (p.exiting ? 7.8 : 9.1)))
+      this.yaw = this.skateAzimuth
+      this.focus.lerp(look, 1 - Math.exp(-dt * 20))
+      const boom = (7.15 + wall * 0.88 + air * 0.15) * scale
+      camera.position.set(
+        p.x - Math.sin(this.yaw) * boom,
+        p.y + elevation(p.x, p.z) + 3.95 + wall * 0.58 + Math.max(0, -p.vy) * 0.057,
+        p.z + Math.cos(this.yaw) * boom,
+      )
+      const limit = pipe.flat + pipe.r - 1.22
+      camera.position.z = clamp(camera.position.z, pipe.z - limit, pipe.z + limit)
+      camera.fov = damp(camera.fov, 52 + Math.min(8, p.speed * 0.32) + air * 0.36, 7, dt)
       camera.updateProjectionMatrix()
       camera.lookAt(this.focus)
-      camera.rotateZ(0.026 * Math.sin(p.pitch))
+      camera.rotateZ(-0.04 * p.steer * (1 - wall) + 0.022 * Math.sin(p.pitch))
       camera.updateMatrixWorld()
       this.first = false
       return
     }
     if (this.filming) {
       this.filming = false
-      this.yaw = p.yaw
-      this.first = true
+      if (!this.first) {
+        this.since = 0
+        this.exitView = 0.38
+      }
+    }
+    if (this.first) this.exitView = 0
+    const handoff = this.exitView || 0
+    if (handoff > 0) {
+      this.exitPosition ??= V()
+      this.exitPosition.copy(camera.position)
+      this.exitView = Math.max(0, handoff - dt)
     }
     this.since -= dt
     if (
@@ -513,6 +544,8 @@ export class View {
     camera.updateProjectionMatrix()
     const target = this.focus.clone().addScaledVector(aim, 0.62 + p.speed * 0.066)
     target.y += elevation(this.focus.x, this.focus.z)
+    if (handoff > 0 && !this.first)
+      camera.position.lerp(this.exitPosition, Math.exp(-dt * (13 + 3 / handoff)))
     camera.lookAt(target)
     camera.updateMatrixWorld()
   }
@@ -555,6 +588,10 @@ export class View {
       const pose = Object.assign(this.visual, current)
       for (const key of [
         'x',
+        'vx',
+        'vz',
+        's',
+        'steer',
         'y',
         'z',
         'pitch',

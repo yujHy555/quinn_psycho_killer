@@ -1,5 +1,5 @@
 import './style.css'
-import { hillX, pipe, bounds } from './hill.js'
+import { hillX, pipe, bounds, atMouth } from './hill.js'
 import { FrameMeter, LiveFPS } from './meter.js'
 import { asset } from './asset.js'
 import { parts, extras, equip, cost } from './workshop.js'
@@ -652,13 +652,34 @@ function map(canvas, big = false) {
 }
 let prev,
   hudTime = -1
+function skateCue(p, mode) {
+  const pad = mode === 'Gamepad',
+    touch = mode === 'Touch'
+  const leave = pad ? 'Y' : touch ? 'Exit' : 'E'
+  const trick = pad ? 'A' : touch ? 'Flip' : 'Space'
+  if (p.exiting) return 'Riding out'
+  if (p.exitSide) return 'Exit queued  ·  ' + leave + ' to cancel'
+  if (p.flight) {
+    if (p.flipStart !== null) return 'Air flip'
+    return p.duration - p.flight > 0.34 ? trick + '  ·  Flip' : ''
+  }
+  if (p.landedFlip > 0) return 'Flip landed!'
+  if (p.kick) return 'Carve turn'
+  if (p.entryTime < 1.52)
+    return touch
+      ? 'Steer with the stick  ·  Push up to pump'
+      : 'Carve with ' + (pad ? 'the left stick' : '← → or A D')
+  if (p.braking) return 'Low turn'
+  return ''
+}
 function update() {
-  if (!dirty && prev === game.p.riding && game.time - hudTime < 0.032) return
+  const mode = game.p.skating ? 'pipe' : game.p.riding
+  if (!dirty && prev === mode && game.time - hudTime < 0.032) return
   hudTime = game.time
   let p = game.p
   $('#energy div').style.transform = 'scaleX(' + p.boost + ')'
   $('#objective').textContent = p.skating
-    ? 'Summit · ' + (p.flips || 0) + ' flips'
+    ? 'Summit · ' + p.flips + (p.flips === 1 ? ' flip' : ' flips')
     : p.z < -103
       ? p.z < -315
         ? 'Empire Run'
@@ -704,16 +725,18 @@ function update() {
     $('#waypoint').style.left = 50 + clamp(yaw * 37, -50, 50) + '%'
     $('#waypoint label').textContent = Math.ceil(dist(dest, p)) + ' m'
   }
+  if (dirty || prev !== mode) {
+    hud.classList.toggle('skating', !!p.skating)
+    $('#act [data-action=use]').setAttribute(
+      'aria-label',
+      p.skating ? 'Ride out' : 'Ride or exit cart',
+    )
+    $('#act [data-action=jump]').setAttribute('aria-label', p.skating ? 'Air flip' : 'Jump')
+  }
   $('#context').textContent = p.skating
-    ? p.exitSide
-      ? 'Exiting on the flat'
-      : p.flight && p.flipStart === null
-        ? 'Flip now'
-        : p.flight
-          ? 'Air flip'
-          : ''
-    : p.riding && Math.abs(p.z - pipe.z) < 7 && Math.abs(p.x - pipe.x) < 30
-      ? 'Drive onto the wood to skate'
+    ? skateCue(p, input.mode)
+    : atMouth(p) && !(p.exitLock > 0) && (p.x - pipe.x) * p.vx <= 0
+      ? 'Drive onto the flat to skate'
       : p.y < 0.6 && p.x > -95 && p.x < -84 && p.z < -0.2
         ? 'Roof stairs on the left  ·  Walk or drive up'
         : p.floor?.kind === 'stairs'
@@ -730,20 +753,18 @@ function update() {
     $('#moves').innerHTML = (
       input.mode === 'Gamepad'
         ? [
-            ['Pump', 'RT'],
+            ['Carve', 'L ← →'],
+            ['Pump / slow', 'RT / LT'],
             ['Air flip', 'A'],
-            ['Ride out', 'L ← →'],
+            ['Ride out', 'Y'],
           ]
         : input.mode === 'Touch'
-          ? [
-              ['Pump', '↑'],
-              ['Flip', 'Jump'],
-              ['Exit', '← →'],
-            ]
+          ? []
           : [
-              ['Pump', 'W'],
+              ['Carve', 'A D / ← →'],
+              ['Pump / slow', 'W S / ↑ ↓'],
               ['Air flip', 'SPACE'],
-              ['Ride out', 'A / D'],
+              ['Ride out', 'E'],
             ]
     )
       .map(([a, b]) => '<div>' + a + '<kbd>' + b + '</kbd></div>')

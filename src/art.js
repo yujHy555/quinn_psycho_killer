@@ -148,7 +148,7 @@ export function bake(root, shadows = true) {
         0,
         0,
       )
-    m.castShadow = m.receiveShadow = shadows
+    m.castShadow = m.receiveShadow = shadows && !m.material.userData.unshadowed
   }
   return root
 }

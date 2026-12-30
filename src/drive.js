@@ -276,6 +276,7 @@ export class Game {
       turn: 0,
       attack: 0,
       steer: 0,
+      reversing: false,
       detent: 0,
       land: 0.13,
     })
@@ -333,7 +334,8 @@ export class Game {
     // Caster steering has one response filter. Centre quickly and let a
     // countersteer cut through immediately, especially after a slide.
     const axis = clamp(i.x, -1, 1)
-    const recenter = Math.abs(axis) < Math.abs(p.steer) || axis * p.steer < 0
+    if (axis * p.steer < 0) p.steer = 0
+    const recenter = Math.abs(axis) < Math.abs(p.steer)
     p.steer = damp(p.steer, axis, (recenter ? 36 : 20) + m.steering * 1.25, dt)
     const drift = !!i.hold && p.speed > 4 && p.grounded
     p.drift = damp(p.drift, +drift, drift ? 10 : 11, dt)
@@ -381,7 +383,11 @@ export class Game {
     p.braking = braking
     // Swivel in tight spots and taper the steering lock at road speeds.
     const lock = 1.76 + 1.66 / (1 + (p.speed / 10.7) ** 2) + m.steering * 0.107 + p.drift * 0.76
-    const direction = along < -0.15 || (Math.abs(along) <= 0.15 && target < 0) ? -1 : 1
+    // A rebound or a dab of brake should never invert the steering. Engage
+    // reverse only under deliberate power and keep it until the cart stops.
+    if (target < -0.08 && !p.detent && p.drive < -0.48) p.reversing = true
+    if (p.drive > -0.12 || target > 0.08) p.reversing = false
+    const direction = p.reversing ? -1 : 1
     p.turn =
       p.steer *
       lock *
@@ -706,7 +712,18 @@ export class Game {
     this.previous = Object.assign(this.previous || {}, p)
     this.time += dt
     this.clock = (this.clock + dt) % 1440
-    for (let key of ['shock', 'hit', 'lock', 'land', 'bump', 'attack', 'meow', 'grace', 'buffer'])
+    for (let key of [
+      'shock',
+      'hit',
+      'lock',
+      'land',
+      'bump',
+      'attack',
+      'meow',
+      'grace',
+      'buffer',
+      'exitLock',
+    ])
       p[key] = Math.max(0, (p[key] || 0) - dt)
     for (let b of this.bridges) if (Math.abs(b.x - p.x) < 48 && Math.abs(b.z - p.z) < 48) b.tick(p)
     const support = p.grounded ? p.floor : null

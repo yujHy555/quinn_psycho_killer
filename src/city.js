@@ -1,7 +1,7 @@
 import { isGallery } from './gallery.js'
 import { tenants } from './tenants.js'
 import { directory } from './tenants.js'
-import { windowDisplay, fascia, shopMaterials } from './shops.js'
+import { windowDisplay, fascia, shopMaterials, shopLights } from './shops.js'
 import { perimeter } from './frontage.js'
 import { shopfronts } from './layout.js'
 import { lanes } from './lanes.js'
@@ -600,6 +600,7 @@ export async function cityArt(scene, game, camera, progress) {
       if (Math.abs(b.x - a.x) < b.w / 2 && Math.abs(b.z - a.z) < b.d / 2) house(g, a, lease)
     if (g.children.length) batch(g, visible)
   }
+  animated.push(shopLights(root))
   await progress('Adding street lights…')
   for (let sector of [-1, 1]) {
     let g = group(root)

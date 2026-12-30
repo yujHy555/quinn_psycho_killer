@@ -1103,3 +1103,12 @@ td:first-child {
 @keyframes preparing {
   to {background-position: -155% center}
 }
+
+/* The stick and the two active halfpipe actions stay in familiar positions. */
+.skating #act button:not([data-action='use'],[data-action='jump']),
+.skating #act svg { display: none; }
+.skating #act [data-action='use'] {right: 5.2em;bottom: .1em;width: 3.85em;height: 3.85em;}
+.skating #act [data-action='use']::after {content: 'EXIT';font-family:var(--display);}
+.skating #act [data-action='jump']::after {content: 'FLIP';font-family:var(--display);}
+.skating #context {pointer-events: none;bottom: max(14%,calc(var(--bottom) + 3.4em));}
+.touch .skating #context {bottom: auto;top: 22%;max-width: 54vw;}

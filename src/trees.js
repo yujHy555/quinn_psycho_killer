@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { hillX, hillY } from './hill.js'
+import { hillX, hillY, summitGardens, ridgeY } from './hill.js'
 import { square, elevation, viaduct, deckY, grade } from './layout.js'
 import { V, group, mesh, bake, tex, box } from './art.js'
 import { finish as m } from './materials.js'
@@ -205,19 +205,23 @@ export function trees(scene, game, shrubs, camera) {
         })
       }
     }
-  for (const s of [-1, 1])
-    for (let i = 0; i < 9; i++) {
-      const z = -558 - 7 * Math.cos(i * 2.5)
+  // Stagger trees on the ridge rather than burying freestanding crowns.
+  const ridgeRandom = randStream(3493)
+  for (let row = 0; row < 3; row++) {
+    for (let i = -10; i <= 10; i++) {
+      const x = -98 + i * 10.8 + 4 * ridgeRandom(),
+        z = -553 - 17 * row - 7 * ridgeRandom()
       verges.push({
         kind: 'trunk',
-        x: -98 + s * (5 + i * 8.5),
+        x,
         z,
-        base: -20.1,
-        scale: 1.08 + 0.4 * Math.sin(i) ** 2,
-        bloom: i % 3 === 0,
+        base: ridgeY(x, z),
+        scale: 1.02 + 0.54 * ridgeRandom(),
+        bloom: ridgeRandom() < 0.19,
       })
     }
-  for (const t of [...game.city.solids, ...verges]) {
+  }
+  for (const t of [...game.city.solids, ...verges, ...summitGardens()]) {
     if (t.kind !== 'trunk' && t.kind !== 'tree') continue
     const { x, z, base: y, bloom } = t,
       s = t.scale || 1
@@ -420,38 +424,6 @@ export function trees(scene, game, shrubs, camera) {
   }
   const crowns = fleet(volume(), base, true),
     far = fleet(volume(true), base, true)
-  // Far treelines only need a single static batch of low-detail crowns.
-  // Keep them off the per-frame tree list and outside the shadow pass.
-  const ridge = new T.InstancedMesh(far.geometry, base, 380)
-  const grove = randStream(3493)
-  const plant = (x, y, z, s) => {
-    const i = ridge.count++
-    ridge.setMatrixAt(i, new T.Matrix4().makeScale(s * 1.29, s, s * 1.15).setPosition(x, y, z))
-    ridge.setColorAt(
-      i,
-      new T.Color(
-        grove() < 0.12
-          ? petals[Math.floor(grove() * petals.length)]
-          : colors[Math.floor(grove() * colors.length)],
-      ).multiplyScalar(0.52 + 0.36 * grove()),
-    )
-  }
-  ridge.count = 0
-  for (let row = 0; row < 3; row++)
-    for (let j = -26; j <= 26; j++) {
-      const x = j * 6 + grove() * 3,
-        z = -574 - 8 * row - grove() * 6
-      plant(x - 98, -19 + 3 * row + grove() * 3, z, 5 + grove() * 4.2)
-    }
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 54; i++) {
-      const z = -522 + i * 3.8
-      plant(hillX(z) + side * (33 + grove() * 9), hillY(z) + 1.2, z, 3.9 + grove() * 4)
-    }
-    for (let i = 0; i < 20; i++)
-      plant((side < 0 ? -191 : -27) + grove() * 5, 28, -310 + i * 3.8, 3.4 + grove() * 4)
-  }
-  scene.add(ridge)
   const near = fleet(foliageDetail(395, 391), leaves, false, 200)
   const middle = fleet(foliageDetail(83, 555), leaves, false, 200)
   function emit(o, a) {
@@ -472,7 +444,6 @@ export function trees(scene, game, shrubs, camera) {
     dabs,
     update() {
       wind.value = game.time * 1.7
-      ridge.visible = game.p.z < -139
       const q = game.quality,
         fast = q === 'Fast',
         high = q === 'High'
@@ -495,6 +466,7 @@ export function trees(scene, game, shrubs, camera) {
       clip.setFromProjectionMatrix(vp)
       for (const obj of layers) obj.count = 0
       for (const tree of roots) {
+        if (Math.abs(cam.z - tree.center.z) > (tree.center.z < -544 ? 236 : 157)) continue
         const d = cam.distanceToSquared(tree.center)
         if (d > (tree.center.z < -544 ? 55225 : 24500)) continue
         sphere.center.copy(tree.center)
@@ -515,10 +487,12 @@ export function trees(scene, game, shrubs, camera) {
       near.geometry.setDrawRange(0, 6 * (high ? 330 : 212))
       middle.geometry.setDrawRange(0, 6 * (high ? 71 : 42))
       for (const a of lists) {
+        const dz = cam.z - a.z,
+          range = a.z < -544 ? 55225 : 22500
+        if (dz * dz > range) continue
         const dx = cam.x - a.x,
-          dz = cam.z - a.z,
           d = dx * dx + dz * dz
-        if (d > (a.z < -544 ? 55225 : 22500)) continue
+        if (d > range) continue
         sphere.center.set(a.x, a.y + elevation(a.x, a.z), a.z)
         sphere.radius = a.size * 1.52 + 1.52 + Math.sqrt(d) * 0.082
         const seen = clip.intersectsSphere(sphere)

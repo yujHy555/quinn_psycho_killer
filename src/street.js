@@ -132,6 +132,9 @@ export function surfaces() {
       0.23,
     ),
   )
+  for (const blade of m.streetNames) {
+    Object.assign(blade, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 })
+  }
   m.poster = pbr(
     tex(256, 512, (c) => {
       c.fillStyle = '#90887b'
@@ -390,7 +393,7 @@ export function robot(g, r) {
         m.streetNames[ew ? 3 + r.j : r.i],
         center,
         0,
-        0.032 * side,
+        0.038 * side,
         1.85,
         0.411,
         0,
@@ -402,7 +405,7 @@ export function robot(g, r) {
           m.black,
           center + p * 0.842,
           0,
-          0.038 * side,
+          0.049 * side,
           0.016,
           0.021,
           0.019,

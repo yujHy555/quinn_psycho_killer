@@ -1,7 +1,18 @@
 import * as T from 'three'
 import { box, group, mesh, plane, tex, stick, V, bake, cyl } from './art.js'
 import { finish as m } from './materials.js'
-import { hillX, hillY, pipe, summit, lip, empire } from './hill.js'
+import {
+  hillX,
+  hillY,
+  pipe,
+  summit,
+  lip,
+  empire,
+  guideSigns,
+  guidePosts,
+  ridgeGrid,
+  ridgeVertex,
+} from './hill.js'
 
 const navy = '#11314a',
   brass = '#e8b558',
@@ -9,6 +20,9 @@ const navy = '#11314a',
   graphite = '#272f38'
 function panel(g, x, y, z, w, h, copy, subtitle, color = navy, angle = 0) {
   const material = new T.MeshStandardMaterial({
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -3,
     roughness: 0.54,
     map: tex(1024, 256, (c) => {
       c.fillStyle = color
@@ -23,10 +37,11 @@ function panel(g, x, y, z, w, h, copy, subtitle, color = navy, angle = 0) {
       c.fillText(subtitle, 60, 209, 919)
     }),
   })
+  material.userData.unshadowed = true
   const frame = group(g, x, y, z)
   frame.rotation.y = angle
   box(frame, graphite, 0, 0, -0.08, w + 0.08, h + 0.08, 0.14)
-  plane(frame, material, 0, 0, 0, w, h, 0)
+  plane(frame, material, 0, 0, 0.015, w, h, 0).receiveShadow = false
 }
 // Map a rectangular strip onto the longitudinal curve. The two kerbs,
 // tactile strips, paint and the wall footings sample the same profile.
@@ -109,8 +124,137 @@ function faculty(g) {
   box(b, navy, 0, 3.86, 15.34, 13, 0.38, 5.4)
   for (let s of [-1, 1]) cyl(b, m.pole, s * 5.39, 1.86, 17.37, 0.112, 3.72)
   panel(b, 0, 6.09, 13.7, 8.9, 2.61, 'WITS', 'SCHOOL OF ARCHITECTURE')
-  panel(b, -14, 1.39, 21, 6, 1.91, 'WITS', 'WEST CAMPUS   /   YALE ROAD', navy, -0.32)
-  for (const dx of [-16, -12]) box(b, graphite, dx, 0.3, 20.9 - (14 + dx) * 0.32, 0.15, 0.6, 0.15)
+  guide(g, 'wits')
+}
+// One sheet per side closes the case. There is no second surface behind
+// the print that can win the depth test on a long downhill approach.
+function guide(root, key) {
+  const spec = guideSigns[key]
+  const { x, yaw, z, w, h, ground, clearance } = spec
+  const g = group(root, x, ground, z)
+  g.rotation.y = yaw
+  const mid = clearance + h * 0.5
+  const casing = new T.BoxGeometry(w, h, 0.18)
+  casing.setIndex(Array.from(casing.index.array.slice(0, 24)))
+  mesh(g, casing, m.iron, 0, mid, 0)
+  const sign = (back) => {
+    const map = tex(1536, 384, (c) => {
+      const gold = '#ffbd37',
+        cream = '#fffbe9',
+        blue = '#0c263c',
+        mint = '#46debf'
+      const skate = key === 'skate',
+        empire = key === 'empire'
+      c.fillStyle = blue
+      c.fillRect(0, 0, 1536, 384)
+      c.fillStyle = empire ? '#09615a' : skate ? '#104351' : '#102d52'
+      c.beginPath()
+      c.roundRect(10, 10, 1516, 364, 22)
+      c.fill()
+      c.strokeStyle = empire ? cream : skate ? mint : gold
+      c.lineWidth = 5
+      c.stroke()
+      c.textAlign = 'center'
+      c.lineCap = 'round'
+      c.lineJoin = 'round'
+      const arrow = (x, y, dir) => {
+        c.save()
+        c.translate(x, y)
+        c.scale(dir, 1)
+        c.strokeStyle = empire ? cream : gold
+        c.lineWidth = 28
+        c.beginPath()
+        c.moveTo(-80, 0)
+        c.lineTo(76, 0)
+        c.moveTo(10, -67)
+        c.lineTo(77, 0)
+        c.lineTo(10, 67)
+        c.stroke()
+        c.restore()
+      }
+      c.fillStyle = cream
+      if (skate) {
+        const ox = back ? 1302 : 222
+        c.save()
+        c.translate(ox, 192)
+        c.beginPath()
+        c.arc(0, 0, 134, 0, Math.PI * 2)
+        c.fillStyle = blue
+        c.fill()
+        c.lineWidth = 16
+        c.strokeStyle = mint
+        c.beginPath()
+        c.moveTo(-98, -13)
+        c.bezierCurveTo(-92, 102, 92, 102, 98, -13)
+        c.stroke()
+        c.rotate(-0.49)
+        c.strokeStyle = gold
+        c.lineWidth = 15
+        c.beginPath()
+        c.moveTo(-66, -42)
+        c.quadraticCurveTo(-55, -25, -36, -25)
+        c.lineTo(36, -25)
+        c.quadraticCurveTo(55, -25, 66, -42)
+        c.stroke()
+        c.fillStyle = cream
+        for (const dx of [-36, 36]) {
+          c.beginPath()
+          c.arc(dx, 0, 10, 0, Math.PI * 2)
+          c.fill()
+        }
+        c.restore()
+        arrow(back ? 195 : 1340, 192, back ? -1 : 1)
+        c.fillStyle = cream
+        c.font = 'italic 900 147px sans-serif'
+        c.fillText('SKATE PARK', 768, 204, 806)
+        c.fillStyle = mint
+        c.font = 'bold 46px sans-serif'
+        c.fillText('SUMMIT   /   PUBLIC ACCESS', 768, 290, 786)
+      } else if (empire) {
+        arrow(187, 192, -1)
+        arrow(1349, 192, 1)
+        c.font = '900 150px sans-serif'
+        c.fillText('EMPIRE RD', 768, 194, 856)
+        c.fillStyle = '#ffe68a'
+        c.font = 'bold 55px sans-serif'
+        c.fillText('PARKTOWN    /    M1 NORTH', 768, 302, 833)
+      } else {
+        c.fillStyle = gold
+        c.font = 'bold 202px serif'
+        c.fillText('WITS', 350, 245, 492)
+        c.fillRect(649, 76, 6, 232)
+        c.fillStyle = cream
+        c.font = 'bold 94px sans-serif'
+        c.fillText('WEST CAMPUS', 1080, 177, 707)
+        c.font = 'bold 64px sans-serif'
+        c.fillText('YALE ROAD', 1080, 268, 660)
+      }
+    })
+    map.anisotropy = 4
+    const material = new T.MeshStandardMaterial({
+      map,
+      roughness: 0.52,
+      emissiveMap: map,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.34,
+    })
+    material.userData.unshadowed = true
+    const face = plane(g, material, 0, mid, back ? -0.09 : 0.09, w, h, 0)
+    face.receiveShadow = false
+    if (back) face.rotation.y = Math.PI
+  }
+  sign(false)
+  if (key === 'skate') sign(true)
+  else plane(g, m.iron, 0, mid, -0.09, w, h, 0).rotation.y = Math.PI
+  for (const { local: a } of guidePosts(spec)) {
+    box(g, m.kerb, a, 0.071, 0, 0.408, 0.142, 0.415)
+    box(g, m.iron, a, 0.162, 0, 0.31, 0.04, 0.31)
+    box(g, m.pole, a, (clearance + 0.142) / 2, 0, 0.154, clearance - 0.222, 0.154)
+    box(g, m.iron, a, clearance - 0.02, 0, 0.32, 0.04, 0.18)
+    for (const offset of [-1, 1])
+      for (const d of [-1, 1])
+        cyl(g, m.aluminium, a + offset * 0.114, 0.196, d * 0.114, 0.018, 0.028, 0.018, 6)
+  }
 }
 function plywood() {
   const map = tex(1024, 1024, (c) => {
@@ -140,13 +284,36 @@ function plywood() {
   })
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.anisotropy = 8
-  return new T.MeshStandardMaterial({
+  const wood = new T.MeshStandardMaterial({
     map,
     roughness: 0.56,
     bumpMap: map,
     bumpScale: 0.0016,
     side: T.DoubleSide,
   })
+  // UVs are measured along the curve, so the safety stripes follow the
+  // transition and remain part of the plywood at every view distance.
+  wood.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      #include <map_fragment>
+      vec2 deck=abs(vMapUv*4.88);
+      vec2 aa=max(fwidth(deck),vec2(.005));
+      float side=smoothstep(13.86-aa.x,13.86+aa.x,deck.x)*smoothstep(4.8,5.0,deck.y);
+      float rim=smoothstep(19.77-aa.y,19.77+aa.y,deck.y);
+      float line=1.-smoothstep(.04-aa.y,.04+aa.y,abs(deck.y-19.54));
+      float tick=1.-smoothstep(.035-aa.x,.035+aa.x,abs(deck.x-13.65));
+      float dash=1.-smoothstep(.058-aa.y,.058+aa.y,abs(fract(deck.y+.5)-.5));
+      vec3 paint=vec3(.014,.062,.112);
+      vec3 ink=mix(paint,vec3(.018,.31,.34),.85*rim);
+      diffuseColor.rgb=mix(diffuseColor.rgb,ink,.9*max(side,rim));
+      float marks=max(line,max(tick*smoothstep(5.,5.1,deck.y),side*dash*(1.-smoothstep(14.4,14.43,deck.x))));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.57,.124),marks*.92);
+    `,
+    )
+  }
+  return wood
 }
 function vert(root) {
   const g = group(root, pipe.x, summit, pipe.z),
@@ -220,7 +387,7 @@ function vert(root) {
       g,
       0,
       r - 1.58,
-      z + s * 2.46,
+      z + s * 2.6,
       9,
       1.81,
       'SUMMIT   /   01',
@@ -262,6 +429,29 @@ function vert(root) {
     }),
   })
   plane(g, graphic, 0, 0.025, 0, 7, 7)
+  const arrows = new T.MeshStandardMaterial({
+    transparent: true,
+    depthWrite: false,
+    map: tex(512, 256, (c) => {
+      for (let n = 0; n < 3; n++) {
+        c.fillStyle = n === 1 ? jade : navy
+        const x = 60 + n * 122
+        c.beginPath()
+        c.moveTo(x, 18)
+        c.lineTo(x + 76, 18)
+        c.lineTo(x + 160, 128)
+        c.lineTo(x + 76, 238)
+        c.lineTo(x, 238)
+        c.lineTo(x + 84, 128)
+        c.closePath()
+        c.fill()
+      }
+    }),
+  })
+  for (const sign of [-1, 1]) {
+    const mark = plane(g, arrows, sign * 12.95, 0.022, 0, 3.12, 1.56)
+    if (sign < 0) mark.rotateZ(Math.PI)
+  }
 }
 export function campusArt(scene, game) {
   const root = group(scene),
@@ -314,7 +504,15 @@ export function campusArt(scene, game) {
       box(plaza, m.plaster, x, summit + 0.68, z, w, 1.54, 0.3)
       box(plaza, navy, x, summit + 1.49, z, w, 0.1, 0.41)
     }
-  for (const x of [-180, -39]) box(plaza, m.plaster, x, summit + 0.67, -275.5, 0.2, 1.57, 79)
+  for (const x of [-180, -39]) {
+    box(plaza, m.plaster, x, summit + 0.67, -275.5, 0.2, 1.57, 78.7)
+    box(plaza, navy, x, summit + 1.5, -275.5, 0.32, 0.09, 78.59)
+    for (let j = 0; j < 9; j++) {
+      const z = -311.5 + j * 9
+      box(plaza, m.kerb, x, summit + 0.75, z, 0.37, 1.53, 0.43)
+      box(plaza, navy, x, summit + 1.589, z, 0.45, 0.088, 0.51)
+    }
+  }
   for (const z of [-262, -288]) {
     for (const x of [-109, -48]) {
       box(plaza, m.kerb, x, summit + 0.24, z, 3.9, 0.48, 0.77)
@@ -323,20 +521,7 @@ export function campusArt(scene, game) {
   }
   faculty(plaza)
   vert(plaza)
-  panel(
-    plaza,
-    -111,
-    summit + 2.4,
-    -281,
-    5.4,
-    1.33,
-    'SKATE PARK   →',
-    'SUMMIT    /    PUBLIC ACCESS',
-    jade,
-    -0.54,
-  )
-  for (const x of [-112.7, -109.3])
-    box(plaza, graphite, x, summit + 1, -281 + 0.6 * (x + 111), 0.1, 2, 0.1)
+  guide(plaza, 'skate')
   for (const s of [-1, 1])
     for (const z of [-271, -275, -279]) {
       const x = -122 + s * 4.3
@@ -347,24 +532,18 @@ export function campusArt(scene, game) {
   const end = group(root)
   // A shallow, uneven ridgeline beyond Empire hides the back edge of the
   // driveable surface from both the summit and the banking street camera.
-  const ridge = new T.PlaneGeometry(530, 166, 80, 20)
+  const grid = ridgeGrid
+  const ridge = new T.PlaneGeometry(grid.width, grid.depth, grid.cols, grid.rows)
   ridge.rotateX(-Math.PI / 2)
   const { position, uv } = ridge.attributes
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i),
-      z = position.getZ(i) - 611
-    const rise = Math.max(0, Math.min(1, (-z - 550) / 39))
-    const y =
-      -20.16 +
-      rise *
-        rise *
-        (3 - 2 * rise) *
-        (9 + 4.2 * Math.cos(x * 0.054 + z * 0.044) + 1.15 * Math.sin(x * 0.19 - z * 0.083))
-    position.setY(i, y)
+    const x = position.getX(i) + grid.x,
+      z = position.getZ(i) + grid.z
+    position.setY(i, ridgeVertex(x, z))
     uv.setXY(i, x / 4, z / 4)
   }
   ridge.computeVertexNormals()
-  mesh(end, ridge, grass, -98, 0, -611)
+  mesh(end, ridge, grass, grid.x, 0, grid.z)
   box(end, m.road, -98, -20.17, empire, 150, 0.34, 16)
   for (let x = -170; x < -26; x += 6) box(end, m.ivory, x, -19.991, empire, 2.65, 0.015, 0.14)
   box(end, m.kerb, -98, -19.54, -544, 150, 1, 0.29)
@@ -372,8 +551,7 @@ export function campusArt(scene, game) {
     box(end, navy, -98 + s * 75, -19.5, empire, 0.28, 1, 16)
     box(end, m.kerb, -98 + s * 42.25, -19.56, -528, 65.5, 0.91, 0.23)
   }
-  panel(end, -98, -17, -543, 8.2, 1.85, '←  EMPIRE RD  →', 'PARKTOWN      /      M1 NORTH', jade)
-  for (let x of [-101, -95]) box(end, m.pole, x, -18.85, -543.09, 0.14, 2.31, 0.14)
+  guide(end, 'empire')
   bake(end)
   return () => {
     const z = game.p.z

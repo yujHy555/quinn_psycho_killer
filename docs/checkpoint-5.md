@@ -1,4 +1,4 @@
-# Jozi 5 playtest
+# Jozi 5.1 playtest
 
 Start with **Drive**. The first launch selects High and Wide, and later changes in Controls & settings are saved on this device. Use **Esc** or the pause button to jump to the locations below.
 
@@ -6,7 +6,9 @@ Start with **Drive**. The first launch selects High and Wide, and later changes 
 
 The gallery shortcut selects 21:15 on Juta Street. Drag the camera or move across the window. The brass sculpture on its plinth should move relative to the print at the back, revealing different art on each side wall. Use **Controls & settings → Clock** to compare the warm night display with daylight. The light on the pavement should fade by morning.
 
-This is a single parallax window. Rays from the camera intersect a box behind the glass and sample six painted faces. The sculpture and plinth are shaded separately inside that box. The window is a visual display with no walk-in space. The remaining shops use a single continuous image per business, with crops based on the width of the opening.
+### Around the city
+
+Drive past the windows on Juta and Melle streets. Each business has a fitted parallax room. As you move, the side walls should come into view and the hanging lights should pass in front of the merchandise. Each floor has its own finish. Check the light on the pavement after sunset. The merchandise uses perspective images and the Juta Street gallery keeps its sculptural installation. These are window views. The player stays outside.
 
 ## Cart workshop
 
@@ -18,7 +20,19 @@ Drive north from Bertha Street. The architecture department is on the left at th
 
 ## Skate park
 
-Drive forward onto the flat between the curved walls to start. Hold W or RT to pump. Press Space or gamepad A early in the air for one flip. Press A or D on the keyboard or move the left stick sideways to leave on the next flat section. The camera follows from the side. The cart should return to the same spot at the lip, then gain speed coming down. On city streets, nitro is Shift or RB with throttle.
+Choose **Pause → Skate park** and drive straight onto the flat. Both open ends accept the trolley. Left and right steer relative to Quinn. The camera swings out at the lip. The cart makes a 180 and lands facing back down the transition at the original launch point.
+
+| Move | Keyboard | Gamepad | Touch |
+| --- | --- | --- | --- |
+| Carve across the ramp | A and D or arrows | Left stick or D-pad | Stick sideways |
+| Pump for height | W or up | RT or up | Stick up |
+| Slow into a lower turn | S or down | LT or down | Stick down |
+| Flip | Space | A | Flip |
+| Queue or cancel an exit | E | Y | Exit |
+
+Tap flip just before takeoff or early in the air. To ride out directly, steer through either edge on the flat. If you queue an exit on a wall, the cart completes the descent before leaving the wood. Nitro on the street remains Shift or RB with throttle.
+
+Check the two-sided skate park direction sign from across the road. Drive over the crest past Wits and compare the new tree line all the way down to the Empire Road sign.
 
 ## Performance
 

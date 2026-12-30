@@ -3,8 +3,7 @@ import { asset } from './asset.js'
 import { panorama } from './lighting.js'
 import { slopeX, slopeZ } from './layout.js'
 
-// This pilot is confined to the north-facing view of the Juta Street bay.
-// The photos in all other windows stay in the shared shop batches.
+// Keep the original sculptural installation at its Juta Street address.
 export function isGallery(name, x, z) {
   return name === 'BRAAM GALLERY' && Math.abs(x + 81.78) < 0.5 && Math.abs(z - 80.37) < 0.5
 }

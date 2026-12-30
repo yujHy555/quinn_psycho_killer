@@ -1,4 +1,4 @@
-import { clamp, STEP, TAU, damp } from './sim.js'
+import { clamp, STEP, TAU, damp, angle, mix } from './sim.js'
 
 // Chainage is measured north from the city. The rendered road, wheel samples,
 // road edge contacts, and both maps share this centreline and vertical curve.
@@ -36,6 +36,107 @@ export function rampY(z) {
     u = clamp(Math.abs(z - pipe.z) - pipe.flat, 0, r)
   return summit + r - Math.sqrt(r * r - u * u)
 }
+// The graphics and collision share one local coordinate system per frame.
+export const guideSigns = {
+  skate: {
+    x: -111,
+    z: -281,
+    ground: summit,
+    yaw: -0.54,
+    span: 1.94,
+    w: 5.4,
+    h: 1.4,
+    clearance: 2.04,
+  },
+  wits: {
+    x: -135,
+    z: -261,
+    ground: summit,
+    yaw: Math.PI / 2 - 0.32,
+    span: 2.06,
+    w: 6,
+    h: 1.84,
+    clearance: 2.04,
+  },
+  empire: { x: -98, z: -543, ground: -20, yaw: 0, span: 3, w: 8.2, h: 1.94, clearance: 2.17 },
+}
+export function guidePosts({ x, z, yaw, span }) {
+  return [-span, span].map((local) => ({
+    local,
+    x: x + local * Math.cos(yaw),
+    z: z - local * Math.sin(yaw),
+  }))
+}
+
+// Use the exact triangle under each tree. Sampling the smooth noise field
+// alone can put the trunk above a valley in the coarser rendered mesh.
+export const ridgeGrid = { width: 530, depth: 166, cols: 80, rows: 20, x: -98, z: -611 }
+export function ridgeVertex(x, z) {
+  return (
+    -20.16 +
+    smooth((-z - 550) / 39) *
+      (9 + 4.2 * Math.cos(x * 0.054 + z * 0.044) + 1.15 * Math.sin(x * 0.19 - z * 0.083))
+  )
+}
+export function ridgeY(x, z) {
+  const r = ridgeGrid,
+    dx = r.width / r.cols,
+    dz = r.depth / r.rows
+  const a = (x - r.x + r.width / 2) / dx,
+    b = (z - r.z + r.depth / 2) / dz
+  const u = a - Math.floor(a),
+    v = b - Math.floor(b)
+  const x0 = x - u * dx,
+    z0 = z - v * dz
+  const left = ridgeVertex(x0, z0 + dz),
+    right = ridgeVertex(x0 + dx, z0)
+  return u + v < 1
+    ? ridgeVertex(x0, z0) * (1 - u - v) + u * right + v * left
+    : ridgeVertex(x0 + dx, z0 + dz) * (u + v - 1) + (1 - v) * right + (1 - u) * left
+}
+
+// Both side walls can be seen from a few metres away, especially when
+// riding straight out of the halfpipe. Leave a gap between the two rows
+// and root each trunk in the grass beyond the playable area.
+export function summitGardens() {
+  let seed = 2427
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const trees = []
+  for (const side of [-1, 1]) {
+    const wall = side < 0 ? -180 : -39
+    for (let row = 0; row < 2; row++) {
+      const count = row ? 6 : 8
+      for (let j = 0; j < count; j++) {
+        const z = -311 + ((j + next() * 0.5) * 71) / (count - 0.35)
+        const x = wall + side * (4.3 + row * 10 + next() * 4.6)
+        trees.push({
+          kind: 'trunk',
+          x,
+          z,
+          base: summit - 0.053,
+          bloom: (j + (side < 0 ? 1 : 0) + row * 2) % 4 === 1,
+          scale: 0.93 + 0.46 * next() + row * 0.41,
+        })
+      }
+    }
+  }
+  // The back gardens beyond Wits and the final bend overlook the ridge.
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 18; j++) {
+      const z = -322 - j * 11.4 - next() * 1.6
+      trees.push({
+        kind: 'trunk',
+        x: hillX(z) + side * (28 + next() * 15),
+        z,
+        base: hillY(z) - 0.045,
+        scale: 1.06 + 0.68 * next(),
+        bloom: next() < 0.18,
+      })
+    }
+  }
+  return trees
+}
+
 export function university(city) {
   city.solid('house', -156, -275, 26, 46, summit, summit + 15.5, 'tile', { campus: true })
   city.solid('canopy', -140.66, -275, 5.4, 13, summit + 3.67, summit + 4.05, 'metal')
@@ -51,26 +152,21 @@ export function university(city) {
       'metal',
       { radius: 0.112 },
     )
-    city.solid(
-      'signpost',
-      -111 + side * 1.7,
-      -281 + side * 1.02,
-      0.1,
-      0.1,
-      summit,
-      summit + 2,
-      'metal',
-    )
-    city.solid(
-      'signpost',
-      -135.1 - side * 0.64,
-      -261 - side * 2,
-      0.15,
-      0.15,
-      summit,
-      summit + 0.6,
-      'metal',
-    )
+  }
+  for (const sign of Object.values(guideSigns)) {
+    for (const { x, z } of guidePosts(sign)) {
+      city.solid(
+        'signpost',
+        x,
+        z,
+        0.154,
+        0.154,
+        sign.ground,
+        sign.ground + sign.clearance,
+        'metal',
+        { radius: 0.09 },
+      )
+    }
   }
   for (const dz of [-1, 1]) {
     city.solid(
@@ -159,129 +255,252 @@ export function hillWalls(game, r) {
     else game.hit(0, -Math.sign(p.z - pipe.z), 0.065)
   }
 }
-// Rail-guided dynamics. s is signed distance along the plywood, independent
-// of the filming angle. The transition joins a vertical ballistic path with
-// continuous position and velocity. A trick never changes the landing lane.
+// Unroll the ramp into a strip. "s" is distance north along the plywood,
+// x is across it, and yaw is a heading in that tangent plane. This keeps
+// the tyres aligned to the wood even when carving across a steep wall.
 const gravity = 18
-export function skate(game, i) {
-  const p = game.p,
-    dt = STEP
-  if (!p.skating) {
-    if (
-      !p.riding ||
-      !p.grounded ||
-      Math.abs(p.x - pipe.x) > pipe.w / 2 ||
-      Math.abs(p.z - pipe.z) > pipe.flat + 1 ||
-      p.y > summit + 0.15
-    )
-      return false
-    p.skating = true
-    p.s = pipe.z - p.z
-    p.run = (p.vz > 1 ? -1 : 1) * clamp(p.speed, 17.7, 21)
-    p.exitSide =
-      p.flight =
-      p.spin =
-      p.flips =
-      p.jump =
-      p.steer =
-      p.twist =
-      p.heave =
-      p.turn =
-      p.drift =
-      p.bank =
-      p.vx =
-      p.slip =
-        0
-    p.floor = pipe
-    p.boosting = p.braking = false
-    p.lane = clamp(p.x, pipe.x - 6, pipe.x + 6)
-    p.entry = 0.55
-    p.flipStart = null
+const edge = pipe.w / 2
+const pitchAt = (s) => Math.sign(s) * clamp((Math.abs(s) - pipe.flat) / pipe.r, 0, Math.PI / 2)
+const forward = (dir) => (dir > 0 ? 0 : Math.PI)
+const heightAt = (a) => pipe.r * (1 - Math.cos(a))
+const wallSpeed = (pace, h) => Math.sqrt(Math.max(0, pace * pace - 2 * gravity * h))
+
+export function atMouth(p) {
+  return (
+    p.riding &&
+    Math.abs(p.z - pipe.z) < pipe.flat + 0.85 &&
+    Math.abs(p.x - pipe.x) < edge + 13 &&
+    p.y < summit + 0.35
+  )
+}
+
+function enter(p, i) {
+  if (!atMouth(p) || !p.grounded || Math.abs(p.x - pipe.x) > edge || p.exitLock > 0) return false
+  // No magnet for parked carts or a passing pedestrian. The first turn
+  // follows the approach, or the player's chosen direction at the mouth.
+  if (p.speed < 0.45 && i.z >= -0.1) return false
+  const side = Math.sign(p.x - pipe.x) || -1
+  if (Math.abs(p.x - pipe.x) > edge - 1 && p.vx * side > 0.1) return false
+  const dz = pipe.z - p.z
+  const dir =
+    Math.abs(p.vz) > 1.5
+      ? -Math.sign(p.vz)
+      : Math.abs(i.x) > 0.24
+        ? side * Math.sign(i.x)
+        : dz > 3
+          ? -1
+          : 1
+  p.skating = true
+  p.travel = dir
+  p.camSide = side
+  p.s =
+    Math.sign(dz) *
+    (Math.min(Math.abs(dz), pipe.flat) +
+      pipe.r * Math.asin(Math.max(0, Math.abs(dz) - pipe.flat) / pipe.r))
+  p.entryYaw = p.speed > 0.4 ? Math.atan2(p.vx, -p.vz) : p.yaw
+  p.entryTime = 0
+  p.entryPace = clamp(p.speed, 4, 23)
+  p.pace = clamp(p.speed, 18.1, 23)
+  p.entryDuration = clamp(0.26 + 0.37 * Math.abs(angle(forward(dir) - p.entryYaw)), 0.26, 0.94)
+  p.exitSide =
+    p.flight =
+    p.flips =
+    p.jump =
+    p.spin =
+    p.turn =
+    p.load =
+    p.twist =
+    p.steer =
+    p.bank =
+    p.heave =
+    p.slip =
+    p.drift =
+    p.flipBuffer =
+    p.landedFlip =
+      0
+  p.reversing = p.boosting = p.braking = p.exiting = false
+  p.flipStart = p.kick = null
+  p.floor = pipe
+  return true
+}
+
+function across(p, dt) {
+  p.x += p.vx * dt
+  p.s += p.run * dt
+  p.pitch = pitchAt(p.s)
+  p.y = summit + heightAt(p.pitch)
+  p.z = pipe.z - clamp(p.s, -pipe.flat, pipe.flat) - pipe.r * Math.sin(p.pitch)
+  p.vy = p.run * Math.sin(p.pitch)
+  p.vz = -p.run * Math.cos(p.pitch)
+  p.load = Math.abs(p.pitch) > 0.005 ? (p.run * p.run) / (gravity * pipe.r) : 0
+  p.heave = damp(p.heave, -0.008 * p.load, 18, dt)
+}
+
+// Switch from skating back to the road only after crossing the open edge.
+// The approach is a continuous turn, never a teleport down from a lip.
+function rideOut(game, dt) {
+  const p = game.p
+  p.exiting = true
+  const target = Math.atan2(p.exitSide * 4, -p.s)
+  const delta = clamp(angle(target - p.yaw), -6.4 * dt, 6.4 * dt)
+  p.yaw += delta
+  p.turn = damp(p.turn, delta / dt, 18, dt)
+  p.bank = damp(p.bank, -p.turn * 0.01, 13, dt)
+  p.drive = p.speed = damp(p.speed, p.braking ? 6 : 12.6, 6, dt)
+  p.vx = Math.sin(p.yaw) * p.speed
+  p.run = Math.cos(p.yaw) * p.speed
+  across(p, dt)
+  if ((p.x - pipe.x) * p.exitSide < edge + 0.42) return
+  p.exiting = p.skating = false
+  p.exitSide = p.bank = p.turn = p.heave = p.load = p.steer = p.spin = p.slip = 0
+  p.exitLock = 0.35
+  p.lock = 0.2
+  p.floor = game.floorAt(p.x, p.z, p.y + 0.1).floor
+  for (const a of game.springs) {
+    a.ground = a.y = p.y
+    a.v = 0
   }
-  p.entry -= dt
-  if (i.use || (Math.abs(i.x) > 0.5 && p.entry < 0)) p.exitSide = Math.sign(i.x) || -1
-  if (p.exitSide && !p.flight && Math.abs(p.s) < pipe.flat - 0.5) {
-    // Leave through the flat, never eject from a moving lip.
-    p.s = damp(p.s, 0, 6, dt)
-    p.vx = damp(p.vx, p.exitSide * 16, 9, dt)
-    p.x += dt * p.vx
-    p.y = summit
-    p.z = pipe.z - p.s
-    p.vz = p.s * 6
-    p.yaw = damp(p.yaw, p.exitSide * Math.PI * 0.5, 12, dt)
-    p.pitch = p.heave = p.bank = p.vy = 0
-    p.speed = Math.hypot(p.vx, p.vz)
-    p.drive = p.speed
-    if (Math.abs(p.x - pipe.x) > pipe.w / 2 + 0.5) {
-      p.skating = false
-      p.floor = { kind: 'road', type: 'asphalt' }
-      for (const a of game.springs) {
-        a.y = p.y
-        a.v = 0
-      }
+}
+
+function takeoff(game, dir) {
+  const p = game.p
+  p.s = dir * arc
+  p.launch = wallSpeed(p.pace, pipe.r)
+  p.duration = (2 * p.launch) / gravity
+  p.flight = 0
+  p.flipStart = null
+  p.grounded = false
+  p.yaw = forward(dir)
+  p.spin = p.vx = p.vz = p.heave = p.bank = p.load = 0
+  p.pitch = (dir * Math.PI) / 2
+  p.z = pipe.z - dir * lip
+  p.turnSense = Math.abs(p.steer) > 0.2 ? Math.sign(p.steer) : -dir * p.camSide
+  game.send('coping', p.launch)
+}
+
+function air(game, i, dt) {
+  const p = game.p,
+    dir = Math.sign(p.s)
+  const t = (p.flight = Math.min(p.duration, p.flight + dt))
+  // Turn about the wall normal while airborne. Keep the launch coordinates
+  // fixed, including during a flip, and finish the 180 before wheel contact.
+  const u = t / p.duration
+  if (u < 0.12 && Math.abs(i.x) > 0.28) p.turnSense = Math.sign(i.x)
+  p.yaw = forward(dir) + p.turnSense * Math.PI * smooth((u - 0.12) / 0.76)
+  p.jump = t
+  p.y = summit + pipe.r + t * (p.launch - gravity * 0.5 * t)
+  p.vy = p.launch - gravity * t
+  p.drive = p.speed = p.launch
+  p.run = dir * p.vy
+  if (p.flipBuffer > 0 && p.flipStart === null && p.duration - t > 0.34) {
+    p.flipStart = t
+    p.flipBuffer = 0
+    game.send('flip')
+  }
+  if (p.flipStart !== null)
+    p.spin = TAU * smooth((t - p.flipStart) / (p.duration - p.flipStart - 0.06))
+  if (t < p.duration) return
+  if (p.flipStart !== null) {
+    p.flips++
+    p.landedFlip = 0.81
+  }
+  p.flight = p.spin = p.jump = p.flipBuffer = 0
+  p.grounded = true
+  p.y = summit + pipe.r
+  p.travel = -dir
+  p.yaw = forward(-dir)
+  p.vy = -p.launch
+  game.send('reentry', p.launch)
+}
+
+function carve(game, i, dt) {
+  const p = game.p
+  const a = pitchAt(p.s),
+    h = heightAt(a)
+  const oldYaw = p.yaw
+  const entry = smooth(p.entryTime / p.entryDuration)
+  // Store energy as the equivalent speed on the flat. Pumping matters most
+  // low in the transition. A speed check sets up a shorter, grounded turn.
+  const traction = 1 - smooth((h - 0.3) / 3.2)
+  const target = 20.3 + 4.1 * Math.max(0, -i.z) - 9.3 * Math.max(0, i.z)
+  if (!p.kick) p.pace += dt * traction * clamp((target - p.pace) * 1.36, -12, 5.3)
+  const speed = wallSpeed(p.pace, h)
+  p.speed = p.drive = mix(p.entryPace, speed, entry)
+  const gap = edge - Math.abs(p.x - pipe.x)
+  const nearSide = Math.sign(p.x - pipe.x)
+  const outward = p.travel * nearSide * p.steer
+  const onFlat = Math.abs(p.s) < pipe.flat - 0.42
+  const canTurnOut = onFlat && p.s * p.travel < 1.6 && !p.kick
+  if (!p.exitSide && canTurnOut && gap < 2.1 && outward > 0.47 && entry === 1) p.exitSide = nearSide
+  if (p.exitSide && canTurnOut && entry > 0.55) {
+    rideOut(game, dt)
+    return
+  }
+
+  // Low runs carve a U on the wood. Start with enough speed to roll
+  // through the turn, biasing the manoeuvre away from the open edges.
+  if (!p.kick && entry === 1 && p.travel * a > 0 && p.pace < 18.96 && speed < 10.4) {
+    const side =
+      gap < 4.25 ? -nearSide : Math.abs(p.steer) > 0.21 ? Math.sign(p.steer) * p.travel : -p.camSide
+    const sense = side * p.travel
+    const base = forward(p.travel)
+    p.kick = { from: base + angle(p.yaw - base), to: base + sense * Math.PI, t: 0 }
+  }
+  if (p.kick) {
+    const k = p.kick
+    k.t = Math.min(1, k.t + dt / 0.52)
+    p.yaw = mix(k.from, k.to, smooth(k.t))
+    if (k.t >= 1) {
+      p.kick = null
+      p.steer = 0
+      p.travel *= -1
+      p.yaw = forward(p.travel)
     }
   } else {
-    const side = Math.sign(p.s) || 1
-    if (!p.flight) {
-      p.x = damp(p.x, p.lane, 8, dt)
-      p.yaw = damp(p.yaw, 0, 10, dt)
-      const theta = (side * Math.max(0, Math.abs(p.s) - pipe.flat)) / pipe.r
-      const power = clamp(-i.z, 0, 1)
-      const target = 21 + power * 3
-      const effort = clamp((target - Math.abs(p.run)) * 0.85, -2.1, 4.4)
-      p.run +=
-        dt *
-        (-gravity * Math.sin(theta) +
-          Math.sign(p.run) * (Math.abs(p.s) < pipe.flat ? effort : -0.09))
-      p.s += dt * p.run
-      if (Math.abs(p.s) >= arc) {
-        p.s = side * arc
-        p.launch = Math.abs(p.run)
-        p.duration = (2 * p.launch) / gravity
-        p.flight = dt
-        p.flipStart = null
-        p.grounded = false
-        game.send('coping', p.launch)
-      }
-    }
-    const dir = Math.sign(p.s) || 1
-    const a = (dir * Math.max(0, Math.abs(p.s) - pipe.flat)) / pipe.r
-    p.pitch = a
-    p.y = summit + pipe.r * (1 - Math.cos(a))
-    p.z = pipe.z - clamp(p.s, -pipe.flat, pipe.flat) - pipe.r * Math.sin(a)
-    p.vy = p.run * Math.sin(a)
-    p.vz = -p.run * Math.cos(a)
-    p.load = Math.abs(a) > 0.005 ? (p.run * p.run) / (gravity * pipe.r) : 0
-    p.heave = damp(p.heave, -0.012 * p.load, 18, dt)
-    if (p.flight) {
-      const t = p.flight
-      p.jump = t
-      p.load = 0
-      p.heave = 0
-      p.y += Math.max(0, t * (p.launch - gravity * 0.5 * t))
-      p.vy = p.launch - gravity * t
-      p.vz = 0
-      if (i.jump && p.flipStart === null && p.duration - t > 0.33) {
-        p.flipStart = t
-        game.send('flip')
-      }
-      if (p.flipStart !== null) {
-        const u = clamp((t - p.flipStart) / (p.duration - p.flipStart - 0.06), 0, 1)
-        p.spin = dir * TAU * smooth(u)
-      }
-      p.flight += dt
-      if (t >= p.duration) {
-        if (p.flipStart !== null) p.flips++
-        p.flight = p.spin = p.jump = 0
-        p.grounded = true
-        p.run = -dir * p.launch
-        p.vy = -p.launch
-        game.send('reentry', p.launch)
-      }
-    }
-    p.speed = p.flight ? p.launch : Math.abs(p.run)
-    p.drive = p.run
+    // Left/right are relative to the rider. Ease back to a straight launch,
+    // leaving the landing lane and the last metres of the deck protected.
+    const margin = outward > 0 ? smooth((gap - 0.65) / 2.35) : 1
+    const steering =
+      smooth((entry - 0.38) / 0.62) *
+      p.steer *
+      (0.84 - 0.22 * Math.abs(Math.sin(a))) *
+      margin *
+      (1 - smooth((Math.abs(a) - 0.78) / 0.74))
+    const yaw = angle(forward(p.travel) - p.entryYaw) + steering
+    p.yaw = p.entryYaw + yaw * entry
   }
+  p.vx = Math.sin(p.yaw) * p.speed
+  p.run = Math.cos(p.yaw) * p.speed
+  p.turn = damp(p.turn, clamp(angle(p.yaw - oldYaw) / dt, -4, 4), 18, dt)
+  p.bank = damp(p.bank, -p.turn * 0.014, 13, dt)
+  // Split the tick at the coping so a launch never advances twice.
+  if (Math.abs(p.s + p.run * dt) >= arc) {
+    const dir = Math.sign(p.run)
+    const toLip = (dir * arc - p.s) / p.run
+    across(p, toLip)
+    takeoff(game, dir)
+    air(game, i, Math.max(1e-8, dt - toLip))
+  } else across(p, dt)
+}
+
+export function skate(game, i) {
+  const p = game.p
+  if (!p.skating && !enter(p, i)) return false
+  p.entryTime += STEP
+  p.landedFlip = Math.max(0, p.landedFlip - STEP)
+  p.flipBuffer = i.jump ? 0.28 : Math.max(0, p.flipBuffer - STEP)
+  p.steer += clamp(damp(p.steer, i.x, 12, STEP) - p.steer, -0.105, 0.105)
+  p.braking = i.z > 0.13
+  if (i.use && !p.exiting) {
+    const side =
+      Math.abs(i.x) > 0.22
+        ? Math.sign(i.x) * (p.flight ? -Math.sign(p.s) : p.travel)
+        : Math.sign(p.x - pipe.x) || p.camSide
+    p.exitSide = p.exitSide ? 0 : side
+  }
+  if (p.exiting) rideOut(game, STEP)
+  else if (p.flight) air(game, i, STEP)
+  else carve(game, i, STEP)
   const { x, y, z, yaw, pitch, bank, heave } = p
   Object.assign(game.active, { x, y, z, yaw, pitch, bank, heave })
   return true

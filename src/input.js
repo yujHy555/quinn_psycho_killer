@@ -59,6 +59,9 @@ export const controls = [
   ['Look around', 'Drag or I J K L', 'Right stick', 'Swipe the view'],
   ['Recenter', 'Q', 'RS / R3', 'Auto'],
   ['Jump ×2', 'Space', 'A / Cross', 'Up arrow'],
+  ['Halfpipe carve', 'A / D or ← / →', 'Left stick or D-pad', 'Stick ← / →'],
+  ['Pump / slow turn', 'W / S or ↑ / ↓', 'RT / LT or ↑ / ↓', 'Stick ↑ / ↓'],
+  ['Air flip / ride out', 'Space / E', 'A / Y', 'Jump / ▶'],
   ['Drift / pounce', 'F', 'X / Square', 'Claws'],
   ['Ride / exit', 'E', 'Y / Triangle', 'Play symbol'],
   ['Nitro / sprint', 'Shift', 'RB / R1', 'Bolt (toggle)'],
@@ -241,7 +244,13 @@ export class Input {
         if (x < -0.53) down.left = true
         if (x > 0.53) down.right = true
       } else if (rx || ry) this.ui.orbit(rx * dt * 3.1, ry * dt * 1.72)
-      this.pad = this.mode === 'Gamepad' ? [x, y] : [0, 0]
+      this.pad =
+        this.mode === 'Gamepad'
+          ? [
+              down.left || down.right ? Number(!!down.right) - Number(!!down.left) : x,
+              down.up || down.down ? Number(!!down.down) - Number(!!down.up) : y,
+            ]
+          : [0, 0]
       for (let k of Object.keys(down))
         if (!this.prev[k]) {
           this.ui.wake()
@@ -264,6 +273,13 @@ export class Input {
       x = Number(!!d.right) - !!d.left + this.stick[0] + this.pad[0],
       z = Number(!!d.down) - !!d.up + this.stick[1] + this.pad[1]
     if (riding) {
+      // Allow for a slightly diagonal thumb when pushing hard left/right.
+      if (
+        this.mode === 'Gamepad' &&
+        Math.abs(this.pad[0]) > 0.4 &&
+        Math.abs(this.pad[1]) < 0.24 * Math.abs(this.pad[0])
+      )
+        z = 0
       if (d.up || this.gas > 0.04) z = -Math.max(+!!d.up, this.gas)
       if (d.down || this.brake > 0.04) z = Math.max(+!!d.down, this.brake)
     }
