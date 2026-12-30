@@ -1,5 +1,5 @@
-import {chassis,matTop} from './basket.js'
-import {headwear,coats} from "./kit.js"
+import { chassis, matTop } from './basket.js'
+import { headwear, coats } from './kit.js'
 import { reflectSky } from './lighting.js'
 import { regalia, timepiece } from './chronometer.js'
 import { footing } from './stance.js'
@@ -41,11 +41,12 @@ export function preload() {
 }
 export async function player(root, game, sky) {
   const glb = await preload(),
-    rider=group(root),g=group(rider),
+    rider = group(root),
+    g = group(rider),
     model = clone(glb.scene)
   g.add(model)
-  g.scale.setScalar(.655)
-  model.scale.setScalar(.47)
+  g.scale.setScalar(0.655)
+  model.scale.setScalar(0.47)
   const footprints = pawTrail(root, game, model)
   const mixer = new T.AnimationMixer(model)
   const act = Object.fromEntries(glb.animations.map((clip) => [clip.name, mixer.clipAction(clip)]))
@@ -54,10 +55,13 @@ export async function player(root, game, sky) {
   fur.material.color.set('#ffffff')
   fur.material.map.anisotropy = 8
   fur.material.onBeforeCompile = (shader) => {
-    shader.uniforms.coat=coat;shader.fragmentShader="uniform vec3 coat;\n"+shader.fragmentShader
-      .replace(
-        '#include <map_fragment>',
-        `
+    shader.uniforms.coat = coat
+    shader.fragmentShader =
+      'uniform vec3 coat;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
      #include <map_fragment>
      // Preserve the supplied UV layout and animations. Shade the mirrored
      // eye islands independently from the saturated orange tabby coat.
@@ -85,31 +89,33 @@ export async function player(root, game, sky) {
      if(atlas.y>105.&&atlas.y<156.&&atlas.x>175.&&atlas.x<216.&&albedo.g<.34)diffuseColor.rgb*=vec3(.36,.093,.1);
      if(atlas.y>151.&&atlas.x>385.&&albedo.g<.4)diffuseColor.rgb*=vec3(1.44,.69,1.25);
    `,
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        `
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
      float edge=clamp(dot(normalize(vViewPosition),normal),0.,1.);
      outgoingLight+=vec3(1.,.6,.14)*pow(1.-edge,3.)*max(normal.y,0.)*.7;
      outgoingLight*=mix(.38,1.,smoothstep(.04,.35,edge));
      outgoingLight=mix(outgoingLight,paint*(.76+.25*edge),eyeMask);
      #include <opaque_fragment>`,
-      )
+        )
   }
   fur.castShadow = fur.receiveShadow = true
   fur.frustumCulled = false
   const head = model.getObjectByName('head'),
     neck = model.getObjectByName('spine_5')
-  const gear=headwear(head,game),coat={value:new T.Color()}
+  const gear = headwear(head, game),
+    coat = { value: new T.Color() }
   // Clip the chronometer to a bracket behind the handle while mounted.
-  const dashboard=group(rider),dial=group(dashboard,.175,.927,.522)
-  dial.rotation.x=-.21
-  const time=timepiece(dial,sky,.081,game)
-  box(dashboard,'#443f36',.175,1.01,.512,.03,.257,.036).rotation.x=.27
-  const cloth = regalia(neck, sky, game,rider)
-  const ears=['ear_1_l','ear_1_r'].map(k=>{
-   const ear=model.getObjectByName(k)
-   return {ear,scale:ear.scale.clone()}
+  const dashboard = group(rider),
+    dial = group(dashboard, 0.175, 0.927, 0.522)
+  dial.rotation.x = -0.21
+  const time = timepiece(dial, sky, 0.081, game)
+  box(dashboard, '#443f36', 0.175, 1.01, 0.512, 0.03, 0.257, 0.036).rotation.x = 0.27
+  const cloth = regalia(neck, sky, game, rider)
+  const ears = ['ear_1_l', 'ear_1_r'].map((k) => {
+    const ear = model.getObjectByName(k)
+    return { ear, scale: ear.scale.clone() }
   })
   let blob = shadow(root, 0, 0, 0, 1.62, 2.17)
   const stance = footing(game, g, model, blob)
@@ -131,34 +137,36 @@ export async function player(root, game, sky) {
   return (dt) => {
     let p = game.p,
       t = game.time
-    if(p.riding){
-     chassis(rider,p,p,false)
-     g.position.set(0,matTop+.0107,-.057)
-    }else{
-     rider.position.set(0,0,0);rider.rotation.set(0,0,0);rider.scale.setScalar(1)
-     g.position.set(p.x,p.y+.004,p.z)
+    if (p.riding) {
+      chassis(rider, p, p, false)
+      g.position.set(0, matTop + 0.0107, -0.057)
+    } else {
+      rider.position.set(0, 0, 0)
+      rider.rotation.set(0, 0, 0)
+      rider.scale.setScalar(1)
+      g.position.set(p.x, p.y + 0.004, p.z)
     }
-    dashboard.visible=p.riding
-    if(p.riding){
+    dashboard.visible = p.riding
+    if (p.riding) {
       time(game.clock)
-
     }
     const pace = stance.align(dt)
     // In Sit, the front and hind soles are 22 mm apart vertically over
     // a 21 cm wheelbase. Level them on the rubber liner in chassis space.
-    if(p.riding)g.rotation.set(.105,Math.PI,0,'YXZ')
-    g.scale.y = .655*(
-      1 - 0.125 * Math.sin((TAU * 0.5 * p.land) / 0.15) - 0.087 * Math.sin((Math.PI * p.bump) / 0.155))
-    if(p.riding){
-     if(current!=='Sit'){
-       mixer.stopAllAction()
-       act.Sit.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()
-       current='Sit'
-     }
-     g.position.y=matTop+.0107*g.scale.y/.655
-    }
-    
-    else if (p.attack) play("Jump",1.42)
+    if (p.riding) g.rotation.set(0.105, Math.PI, 0, 'YXZ')
+    g.scale.y =
+      0.655 *
+      (1 -
+        0.125 * Math.sin((TAU * 0.5 * p.land) / 0.15) -
+        0.087 * Math.sin((Math.PI * p.bump) / 0.155))
+    if (p.riding) {
+      if (current !== 'Sit') {
+        mixer.stopAllAction()
+        act.Sit.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()
+        current = 'Sit'
+      }
+      g.position.y = matTop + (0.0107 * g.scale.y) / 0.655
+    } else if (p.attack) play('Jump', 1.42)
     else if (!p.grounded) {
       if (p.jump < 0.9 && current !== 'Fall') play('Jump', 0.94)
       else play('Fall')
@@ -170,12 +178,14 @@ export async function player(root, game, sky) {
     else play('Idle')
     head.rotation.x += lastLift
     mixer.update(dt)
-    for(let {ear,scale} of ears)ear.scale.copy(scale).multiplyScalar(p.riding||game.profile.cap?.56:1)
-    lastLift = p.riding ? .195 : p.grounded ? 0.163 : 0
+    for (let { ear, scale } of ears) ear.scale.copy(scale).multiplyScalar(p.riding ? 0.56 : 1)
+    lastLift = p.riding ? 0.195 : p.grounded ? 0.163 : 0
     head.rotation.x -= lastLift
     stance.plant(dt)
     footprints()
-    gear();coat.value.set(coats[game.profile.coat]);cloth(dt)
+    gear()
+    coat.value.set(coats[game.profile.coat])
+    cloth(dt)
     fur.material.emissive.setRGB(p.hurt ? Math.max(0, Math.sin(t * 20)) * 0.87 : 0, 0.015, 0)
     blob.position.set(p.x, game.floorAt(p.x, p.z, p.y).h + 0.036, p.z)
     blob.visible = !p.riding
@@ -183,11 +193,26 @@ export async function player(root, game, sky) {
 }
 export function pickups(root, game) {
   const positions = game.items
-  const sunfish=new T.MeshStandardMaterial({color:0xffcc16,emissive:0xff9f00,emissiveIntensity:.57,metalness:.14,roughness:.31})
-  const finGold=new T.MeshStandardMaterial({color:0xff9410,emissive:0xff8100,emissiveIntensity:.33,roughness:.33})
+  const sunfish = new T.MeshStandardMaterial({
+    color: 0xffcc16,
+    emissive: 0xff9f00,
+    emissiveIntensity: 0.57,
+    metalness: 0.14,
+    roughness: 0.31,
+  })
+  const finGold = new T.MeshStandardMaterial({
+    color: 0xff9410,
+    emissive: 0xff8100,
+    emissiveIntensity: 0.33,
+    roughness: 0.33,
+  })
   let prefab
   let fish = positions.map(() => {
-    if(prefab){const g=prefab.clone();root.add(g);return {g,f:g.children[0],sparks:g.children.slice(-4)}}
+    if (prefab) {
+      const g = prefab.clone()
+      root.add(g)
+      return { g, f: g.children[0], sparks: g.children.slice(-4) }
+    }
     let g = group(root),
       f = group(g)
     ball(f, sunfish, 0, 0, 0, 0.411, 0.247, 0.191, 3)
@@ -208,20 +233,24 @@ export function pickups(root, game) {
       let sp = group(g)
       box(sp, light, 0, 0, 0, 0.16, 0.031, 0.034)
       box(sp, light, 0, 0, 0, 0.03, 0.234, 0.03)
-      bake(sp,false);sparks.push(sp)
+      bake(sp, false)
+      sparks.push(sp)
     }
-    prefab=g;return { g, f, sparks }
+    prefab = g
+    return { g, f, sparks }
   })
   return (yaw) => {
     const t = game.time
     fish.forEach(({ g, f, sparks }, i) => {
       let a = positions[i]
-      if (!(g.visible = !a.taken && dist(game.p,a)<48)) return
+      if (!(g.visible = !a.taken && dist(game.p, a) < 48)) return
       g.position.set(a.x, a.y + Math.sin(t * 3.3 + i) * 0.128, a.z)
-      const near=dist(game.p,a)<21;g.scale.setScalar(.64); f.rotation.y = -yaw + Math.sin(t * 2 + i) * 0.56
+      const near = dist(game.p, a) < 21
+      g.scale.setScalar(0.64)
+      f.rotation.y = -yaw + Math.sin(t * 2 + i) * 0.56
       f.rotation.z = Math.sin(t * 2.3) * 0.14
       sparks.forEach((s, k) => {
-        if(!(s.visible=near))return
+        if (!(s.visible = near)) return
         let z = t * 1.9 + k * 1.57
         s.position.set(Math.sin(z) * 0.55, Math.cos(z * 1.55) * 0.412, Math.cos(z) * 0.29)
         s.scale.setScalar(0.18 + 0.73 * Math.abs(Math.sin(z * 2.34)))

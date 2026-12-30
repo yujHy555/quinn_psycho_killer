@@ -2,7 +2,21 @@ import { asset } from './asset.js'
 import * as T from 'three'
 import { repeat, tex, basic, plane } from './art.js'
 export const finish = {}
-const city = ["bluegum-diff","bluegum-nor_gl","bluegum-arm","head-glass","tail-glass","fan","carton","facade","stone","cbd","quantum"]
+const landscapes = ['lawn', 'square_cobblestone']
+const city = [
+  ...landscapes.flatMap((name) => ['Diffuse', 'nor_gl', 'arm'].map((k) => name + '-' + k)),
+  'bluegum-diff',
+  'bluegum-nor_gl',
+  'bluegum-arm',
+  'head-glass',
+  'tail-glass',
+  'fan',
+  'carton',
+  'facade',
+  'stone',
+  'cbd',
+  'quantum',
+]
 
 // A small linear data map stores height in red and microfacet roughness in
 // green. Filter macro paint variations out of the height to preserve the drawing.
@@ -59,10 +73,32 @@ export async function prepareMaterials(id) {
       finish[name] = new T.MeshLambertMaterial({ map })
     }),
   )
-  const [wood,normalMap,arm]=['diff','nor_gl','arm'].map(k=>repeat(finish['bluegum-'+k].map,1,1))
-  normalMap.colorSpace=arm.colorSpace=T.NoColorSpace
-  finish.bark=new T.MeshStandardMaterial({map:wood,normalMap,normalScale:new T.Vector2(1.2,1.2),
-    roughnessMap:arm,aoMap:arm,aoMapIntensity:.68,color:new T.Color(1.68,1.56,1.45)})
+  const [wood, normalMap, arm] = ['diff', 'nor_gl', 'arm'].map((k) =>
+    repeat(finish['bluegum-' + k].map, 1, 1),
+  )
+  normalMap.colorSpace = arm.colorSpace = T.NoColorSpace
+  finish.bark = new T.MeshStandardMaterial({
+    map: wood,
+    normalMap,
+    normalScale: new T.Vector2(1.2, 1.2),
+    roughnessMap: arm,
+    aoMap: arm,
+    aoMapIntensity: 0.68,
+    color: new T.Color(1.68, 1.56, 1.45),
+  })
+  for (const name of landscapes) {
+    const [map, normalMap, arm] = ['Diffuse', 'nor_gl', 'arm'].map((k) =>
+      repeat(finish[name + '-' + k].map, 1, 1),
+    )
+    normalMap.colorSpace = arm.colorSpace = T.NoColorSpace
+    finish[name] = new T.MeshStandardMaterial({
+      map,
+      normalMap,
+      roughnessMap: arm,
+      aoMap: arm,
+      aoMapIntensity: 0.85,
+    })
+  }
   finish.beam = new T.MeshStandardMaterial({
     map: finish.zinc.map,
     color: '#4b5160',
@@ -80,26 +116,62 @@ export async function prepareMaterials(id) {
   finish.stone = pbr(finish.stone.map, 0.68, 0.023)
   finish.oak = pbr(finish.oak.map, 0.77, 0.029)
   finish.zinc = pbr(finish.zinc.map, 0.46, 0.016, '#ffffff', 0.28)
-  const patch=(x,y,w,h)=>tex(w,h,(ctx)=>ctx.drawImage(finish.cbd.map.image,x,y,w,h,0,0,w,h))
-  let a=patch(2,2,622,622),b=patch(631,1,616,615)
-  b.wrapS=b.wrapT=a.wrapT=a.wrapS=T.MirroredRepeatWrapping
-  finish.brick=pbr(b,.81,.025,'#d2c3bb');finish.brick.userData.meters=2.6
-  finish.road=pbr(a,.72,.027,'#d5d6df');finish.road.userData.meters=6.34
-  finish.windows=[patch(25,655,266,538),patch(330,655,263,538)].map(map=>new T.MeshStandardMaterial({map,roughness:.29,metalness:.26,color:0xcdd8e2}))
-  finish.shop=new T.MeshStandardMaterial({map:patch(629,630,622,620),roughness:.42,metalness:.17})
-  finish.plaster=new T.MeshLambertMaterial({color:'#efe1ce',map:repeat(finish.zinc.map,1,1)})
-  finish.plaster.userData.meters=4.7
-  finish.tile=new T.MeshStandardMaterial({color:'#b5c1d6',map:repeat(finish.stone.map,1,1),roughness:.81})
-  finish.tile.userData.meters=5.2
-  finish.distant=new T.MeshLambertMaterial({map:repeat(finish.facade.map,1,1),color:'#c1b2af'})
-  finish.distant.userData.meters=9.35
-  finish.road.map.anisotropy=8
-  finish.quantum=new T.MeshStandardMaterial({map:finish.quantum.map,roughness:.34,metalness:.18,side:T.DoubleSide})
+  const patch = (x, y, w, h) =>
+    tex(w, h, (ctx) => ctx.drawImage(finish.cbd.map.image, x, y, w, h, 0, 0, w, h))
+  let a = patch(2, 2, 622, 622),
+    b = patch(631, 1, 616, 615)
+  b.wrapS = b.wrapT = a.wrapT = a.wrapS = T.MirroredRepeatWrapping
+  finish.brick = pbr(b, 0.81, 0.025, '#d2c3bb')
+  finish.brick.userData.meters = 2.6
+  finish.road = pbr(a, 0.72, 0.027, '#d5d6df')
+  finish.road.userData.meters = 6.34
+  finish.windows = [patch(25, 655, 266, 538), patch(330, 655, 263, 538)].map(
+    (map) => new T.MeshStandardMaterial({ map, roughness: 0.29, metalness: 0.26, color: 0xcdd8e2 }),
+  )
+  finish.shop = new T.MeshStandardMaterial({
+    map: patch(629, 630, 622, 620),
+    roughness: 0.42,
+    metalness: 0.17,
+  })
+  finish.plaster = new T.MeshLambertMaterial({
+    color: '#efe1ce',
+    map: repeat(finish.zinc.map, 1, 1),
+  })
+  finish.plaster.userData.meters = 4.7
+  finish.tile = new T.MeshStandardMaterial({
+    color: '#b5c1d6',
+    map: repeat(finish.stone.map, 1, 1),
+    roughness: 0.81,
+  })
+  finish.tile.userData.meters = 5.2
+  finish.distant = new T.MeshLambertMaterial({
+    map: repeat(finish.facade.map, 1, 1),
+    color: '#c1b2af',
+  })
+  finish.distant.userData.meters = 9.35
+  finish.road.map.anisotropy = 8
+  finish.quantum = new T.MeshStandardMaterial({
+    map: finish.quantum.map,
+    roughness: 0.34,
+    metalness: 0.18,
+    side: T.DoubleSide,
+  })
 }
 
-export function lampLens(rear){
- const map=finish[rear?'tail-glass':'head-glass'].map
- return new T.MeshPhysicalMaterial({map,emissive:rear?'#ff4526':'#fff3d3',emissiveMap:map,roughness:.176,
-   clearcoat:1,clearcoatRoughness:.073,bumpMap:map,bumpScale:.00048,ior:1.51,
-   specularIntensity:1,metalness:.027,color:rear?0xefcbc7:0xb5bbc2})
+export function lampLens(rear) {
+  const map = finish[rear ? 'tail-glass' : 'head-glass'].map
+  return new T.MeshPhysicalMaterial({
+    map,
+    emissive: rear ? '#ff4526' : '#fff3d3',
+    emissiveMap: map,
+    roughness: 0.176,
+    clearcoat: 1,
+    clearcoatRoughness: 0.073,
+    bumpMap: map,
+    bumpScale: 0.00048,
+    ior: 1.51,
+    specularIntensity: 1,
+    metalness: 0.027,
+    color: rear ? 0xefcbc7 : 0xb5bbc2,
+  })
 }

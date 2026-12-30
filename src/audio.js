@@ -11,8 +11,49 @@ export class AudioEngine {
       const c = (this.ctx = new Device())
       this.bus = c.createGain()
       this.bus.connect(c.destination)
-      this.ambience=c.createGain();this.ambience.connect(this.bus)
-      fetch(asset("/audio/street.mp3")).then(r=>r.arrayBuffer()).then(b=>c.decodeAudioData(b)).then(b=>{const s=c.createBufferSource();s.buffer=b;s.loop=true;s.connect(this.ambience);s.start()}).catch(()=>{})
+      this.ambience = c.createGain()
+      this.ambience.connect(this.bus)
+      fetch(asset('/audio/street.mp3'))
+        .then((r) => r.arrayBuffer())
+        .then((b) => c.decodeAudioData(b))
+        .then((b) => {
+          const s = c.createBufferSource()
+          s.buffer = b
+          s.loop = true
+          s.connect(this.ambience)
+          s.start()
+        })
+        .catch(() => {})
+      this.layers = {}
+      for (const key of ['water', 'motor', 'dogs', 'boost']) {
+        fetch(asset('/audio/' + key + '.mp3'))
+          .then((r) => r.arrayBuffer())
+          .then((data) => c.decodeAudioData(data))
+          .then((buffer) => {
+            if (key === 'dogs') {
+              this.dogs = buffer
+              this.nextBark = c.currentTime + 6
+              return
+            }
+            const voice = c.createBufferSource(),
+              volume = c.createGain(),
+              pan = c.createStereoPanner()
+            voice.buffer = buffer
+            voice.loop = true
+            if (key === 'boost') {
+              voice.loopStart = 0.39
+              voice.loopEnd = buffer.duration - 0.38
+            }
+            volume.gain.value = 0
+            voice
+              .connect(volume)
+              .connect(pan)
+              .connect(key === 'boost' ? this.bus : this.ambience)
+            voice.start()
+            this.layers[key] = { voice, volume, pan }
+          })
+          .catch(() => {})
+      }
       this.volume()
       this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate)
       let a = this.noise.getChannelData(0)
@@ -31,7 +72,7 @@ export class AudioEngine {
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {})
   }
   volume() {
-    if (this.ambience)this.ambience.gain.value=this.settings.ambience/215
+    if (this.ambience) this.ambience.gain.value = this.settings.ambience / 110
     if (this.bus) this.bus.gain.value = this.settings.sound ? this.settings.volume / 100 : 0
   }
   tone(start, end, duration, volume, offset = 0, type = 'sine') {
@@ -67,6 +108,67 @@ export class AudioEngine {
     o.start(t, Math.random() * 0.24)
     o.stop(t + dur)
   }
+  world(game, yaw) {
+    const c = this.ctx
+    if (!c) return
+    const t = c.currentTime
+    if (!game) {
+      for (const a of Object.values(this.layers)) a.volume.gain.setTargetAtTime(0, t, 0.035)
+      this.jet = false
+      return
+    }
+    const p = game.p
+    if (p.boosting && !this.jet) {
+      this.rustle(2150, 0.47, 0.27, 0.58)
+      this.tone(86, 299, 0.47, 0.105)
+    }
+    this.jet = !!p.boosting
+    const set = (key, amp, x = 0, z = 0, rate = 1) => {
+      const a = this.layers[key]
+      if (!a) return
+      a.volume.gain.setTargetAtTime(amp, t, 0.066)
+      a.pan.pan.setTargetAtTime(
+        (x * Math.cos(yaw) + z * Math.sin(yaw)) / (Math.hypot(x, z) + 1),
+        t,
+        0.09,
+      )
+      a.voice.playbackRate.setTargetAtTime(rate, t, 0.12)
+    }
+    set('boost', this.jet ? 0.52 : 0, 0, 0, 0.92 + p.speed * 0.012)
+    const dist = (x, z) => Math.hypot(x - p.x, z - p.z, p.y)
+    set('water', 0.83 * Math.max(0, 1 - dist(58.5, 45) / 33) ** 1.5, 58.5 - p.x, 45 - p.z)
+    let taxi,
+      d = Infinity
+    for (const a of game.taxis) {
+      const v = dist(a.x, a.z)
+      if (v < d) {
+        d = v
+        taxi = a
+      }
+    }
+    if (taxi)
+      set(
+        'motor',
+        0.6 * Math.max(0, 1 - d / 33) ** 2,
+        taxi.x - p.x,
+        taxi.z - p.z,
+        0.63 + taxi.speed * 0.053,
+      )
+    if (this.dogs && t >= this.nextBark) {
+      const s = c.createBufferSource(),
+        pan = c.createStereoPanner(),
+        gain = c.createGain(),
+        low = c.createBiquadFilter()
+      s.buffer = this.dogs
+      s.playbackRate.value = 0.87 + Math.random() * 0.22
+      pan.pan.value = Math.random() * 1.6 - 0.8
+      gain.gain.value = 0.14
+      low.frequency.value = 2400
+      s.connect(low).connect(gain).connect(pan).connect(this.ambience)
+      s.start()
+      this.nextBark = t + 24 + Math.random() * 33
+    }
+  }
   wheels(p) {
     const c = this.ctx,
       speed = p?.riding && p.grounded ? Math.min(19, p.speed) : 0
@@ -100,26 +202,45 @@ export class AudioEngine {
       c.currentTime,
       0.07,
     )
-    amp.gain.setTargetAtTime((.055+.165*(p.rattle??1)) * speedRatio, c.currentTime, 0.19)
+    amp.gain.setTargetAtTime((0.055 + 0.165 * (p.rattle ?? 1)) * speedRatio, c.currentTime, 0.19)
   }
   play(key, value) {
     if (!this.ctx || !this.settings.sound) return
     let pitch = 0.87 + Math.random() * 0.26
     switch (key) {
-      case "horn": this.tone(480,440,.36,.08,0,"sawtooth");this.tone(602,570,.29,.11,.012,"triangle");break
-      case "sparks": this.rustle(4100,.39,.35*value,.48);this.tone(150,48,.32,.28*value);this.tone(920,1220,.115,.09,.036);break
-      case "crash":this.rustle(620,.29,.42);this.tone(240,36,.28,.29);break
-      case "drift":this.rustle(1750,.18,.23,2);this.tone(814*pitch,628,.14,.044);break
-      case "boost":this.rustle(510,.22,.075,.45);break
-      case "ramp":this.rustle(845,.54,.27,.53);break
+      case 'horn':
+        this.tone(480, 440, 0.36, 0.08, 0, 'sawtooth')
+        this.tone(602, 570, 0.29, 0.11, 0.012, 'triangle')
+        break
+      case 'sparks':
+        this.rustle(4100, 0.39, 0.35 * value, 0.48)
+        this.tone(150, 48, 0.32, 0.28 * value)
+        this.tone(920, 1220, 0.115, 0.09, 0.036)
+        break
+      case 'crash':
+        this.rustle(620, 0.29, 0.42)
+        this.tone(240, 36, 0.28, 0.29)
+        break
+      case 'drift':
+        this.rustle(1750, 0.18, 0.23, 2)
+        this.tone(814 * pitch, 628, 0.14, 0.044)
+        break
+      case 'boost':
+        this.rustle(510, 0.22, 0.075, 0.45)
+        break
+      case 'ramp':
+        this.rustle(845, 0.54, 0.27, 0.53)
+        break
       case 'wheelJoint': {
-        const v = Math.min(1, value.speed * 0.102)*.46
+        const v = Math.min(1, value.speed * 0.102) * 0.46
         this.rustle(value.wood ? 409 : 1645, 0.079, v * 0.14, 0.72)
         this.tone(value.wood ? 126 : 261, 81, 0.085, v * 0.075)
         this.tone(1138 * pitch, 833, 0.045, v * 0.021, 0.011)
         break
       }
-      case 'signal':this.tone(1160,1030,.061,.025);break
+      case 'signal':
+        this.tone(1160, 1030, 0.061, 0.025)
+        break
       case 'bar':
         this.rustle(1730, 0.19, 0.276)
         this.tone(725, 451, 0.14, 0.079)
@@ -166,16 +287,21 @@ export class AudioEngine {
       case 'nav':
         this.tone(367, 240, 0.078, 0.065)
         break
+      case 'taxiHorn':
+        this.tone(359, 348, 0.39, 0.093 * value, 0, 'sawtooth')
+        this.tone(433, 425, 0.41, 0.12 * value, 0.014, 'triangle')
+        this.tone(430, 422, 0.27, 0.104 * value, 0.32, 'triangle')
+        break
       case 'fish':
-        this.tone(865, 1172, 0.19, 0.128)
-        this.tone(1510, 1680, 0.47, 0.115, 0.075)
+        this.tone(527, 521, 0.63, 0.093)
+        this.tone(1054, 1040, 0.34, 0.022)
+        this.tone(758, 779, 0.72, 0.065, 0.052)
         break
       case 'hurt':
         this.tone(245, 52, 0.37, 0.25, 0, 'triangle')
         this.rustle(362, 0.39, 0.36)
         break
       case 'hit':
-      
         this.tone(321, 48, 0.31, 0.42)
         this.rustle(1230, 0.48, 0.34)
         break

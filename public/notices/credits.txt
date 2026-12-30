@@ -1,0 +1,20 @@
+Quinn Psycho Killer — Braamfontein
+Quinn's original rigged character and visual references were supplied for this project.
+The city, transit system and gameplay objects are stylised reconstructions.
+
+Street alignment © OpenStreetMap contributors, Open Database License (ODbL)
+https://www.openstreetmap.org/copyright
+Neighbourhood slope estimated with Mapzen Terrain Tiles, SRTM / NASA
+https://registry.opendata.aws/terrain-tiles/
+
+Poly Haven — CC0
+https://polyhaven.com/a/venice_sunset
+https://polyhaven.com/a/bark_bluegum
+https://ambientcg.com/a/Grass005 — ambientCG, CC0
+https://polyhaven.com/a/square_cobblestone
+
+Moon texture from NASA Scientific Visualization Studio, CGI Moon Kit
+NASA/GSFC, Arizona State University, LROC
+https://svs.gsfc.nasa.gov/4720/
+
+The cat, trolley, city, fountain, dogs, motor and boost recordings were created for the project with Sound. Additional effects use Web Audio. Separate notices accompany Three.js, cannon-es, Lilita One and Nunito Sans.

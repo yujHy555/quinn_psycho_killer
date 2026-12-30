@@ -1,202 +1,432 @@
 // Local metres. De Korte & De Beer is (0,0). See docs/streets.json for
 // measured offsets. Dual carriageways use the midpoint of both lanes.
-export const X=[-122,0,117], Z=[-87,0,90]
-export const columns=['Bertha St','De Beer St','Melle St'], rows=['Jorissen St','De Korte St','Juta St']
-export const square={x:58.5,z:45}
-export function viaduct(z){return z<236.5?-122+Math.max(0,z-90)*7.51/146.5:-114.49+(z-236.5)*26.55/232.02}
-export function street(x,z){
- if(z>102)return z>=236?'Nelson Mandela Bridge':'Bertha St'
- let best=Infinity,name
- for(let i=0;i<3;i++){
- if(Math.abs(X[i]-x)<best){best=Math.abs(X[i]-x); name=columns[i]}
- if(Math.abs(Z[i]-z)<best){best=Math.abs(Z[i]-z); name=rows[i]}
- }
- return name
+export const X = [-122, 0, 117],
+  Z = [-87, 0, 90]
+export const columns = ['Bertha St', 'De Beer St', 'Melle St'],
+  rows = ['Jorissen St', 'De Korte St', 'Juta St']
+export const square = { x: 58.5, z: 45 }
+export function viaduct(z) {
+  return z < 236.5
+    ? -122 + (Math.max(0, z - 90) * 7.51) / 146.5
+    : -114.49 + ((z - 236.5) * 26.55) / 232.02
 }
-export const pits=[{x:0.9,z:-32,w:1.7,d:1.36},{x:-28,z:1.6,w:1.9,d:1.36}]
+export function street(x, z) {
+  if (z > 102) return z >= 236 ? 'Nelson Mandela Bridge' : 'Bertha St'
+  let best = Infinity,
+    name
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(X[i] - x) < best) {
+      best = Math.abs(X[i] - x)
+      name = columns[i]
+    }
+    if (Math.abs(Z[i] - z) < best) {
+      best = Math.abs(Z[i] - z)
+      name = rows[i]
+    }
+  }
+  return name
+}
+export const pits = [
+  { x: 0.9, z: -32, w: 1.7, d: 1.36 },
+  { x: -28, z: 1.6, w: 1.9, d: 1.36 },
+]
 // Least-squares grade over the sampled neighbourhood, in metres per metre.
-export const slopeX=.04738,slopeZ=-.02862
-export const elevation=(x,z)=>slopeX*x+slopeZ*z
-export const roughness=(x,z)=>Math.min(1,Math.max(0,Math.min((z>95?113-z:95), Math.abs(x-53)-34,Math.abs(x+55)-11)/7))
-export function asphalt(x,z){
- let h=.009*Math.sin(2.3*x+z)*Math.sin(2.24*z-x)+.006*Math.sin(4.2*x+3.7*z)
- for(let a of pits){let r=((x-a.x)/a.w)**2+((z-a.z)/a.d)**2
- if(r<1)h-=.235*(1-r)**1.3}
- return h*roughness(x,z)
+export const slopeX = 0.04738,
+  slopeZ = -0.02862
+export const elevation = (x, z) => slopeX * x + slopeZ * z
+export const roughness = (x, z) =>
+  Math.min(
+    1,
+    Math.max(0, Math.min(z > 95 ? 113 - z : 95, Math.abs(x - 53) - 34, Math.abs(x + 55) - 11) / 7),
+  )
+export function asphalt(x, z) {
+  let h =
+    0.009 * Math.sin(2.3 * x + z) * Math.sin(2.24 * z - x) + 0.006 * Math.sin(4.2 * x + 3.7 * z)
+  for (let a of pits) {
+    let r = ((x - a.x) / a.w) ** 2 + ((z - a.z) / a.d) ** 2
+    if (r < 1) h -= 0.235 * (1 - r) ** 1.3
+  }
+  return h * roughness(x, z)
 }
-export const atRamp=(r,x,z)=>((x-r.x)*r.dx+(z-r.z)*r.dz)/r.len+.5
-export function surface(r,x,z){
- if(r.kind==='ramp'){let u=Math.min(1,Math.max(0,atRamp(r,x,z)))
- return r.base+r.rise*(.37*u+.63*u*u)}
- if(r.kind==='stairs')return r.base+r.rise*Math.min(1,Math.max(0,(x-r.x)/r.w+.5))
- if(r.kind==='bridge')return r.at(z)
- return r.top
+export const atRamp = (r, x, z) => ((x - r.x) * r.dx + (z - r.z) * r.dz) / r.len + 0.5
+export function surface(r, x, z) {
+  if (r.kind === 'ramp') {
+    let u = Math.min(1, Math.max(0, atRamp(r, x, z)))
+    return r.base + r.rise * (0.37 * u + 0.63 * u * u)
+  }
+  if (r.kind === 'stairs') return r.base + r.rise * Math.min(1, Math.max(0, (x - r.x) / r.w + 0.5))
+  if (r.kind === 'bridge') return r.at(z)
+  return r.top
 }
-export const within=(a,x,z,edge=0)=>a.round?Math.hypot(Math.max(0,Math.abs(x-a.x)-a.w/2+a.round),Math.max(0,Math.abs(z-a.z)-a.d/2+a.round))<=a.round+edge:a.radius?(a.x-x)**2+(a.z-z)**2<=(a.radius+edge)**2: Math.abs(x-a.x)<=a.w*.5+edge && Math.abs(z-a.z)<=a.d*.5+edge
+export const within = (a, x, z, edge = 0) =>
+  a.round
+    ? Math.hypot(
+        Math.max(0, Math.abs(x - a.x) - a.w / 2 + a.round),
+        Math.max(0, Math.abs(z - a.z) - a.d / 2 + a.round),
+      ) <=
+      a.round + edge
+    : a.radius
+      ? (a.x - x) ** 2 + (a.z - z) ** 2 <= (a.radius + edge) ** 2
+      : Math.abs(x - a.x) <= a.w * 0.5 + edge && Math.abs(z - a.z) <= a.d * 0.5 + edge
 
-export function district(){
- const solids=[],blocks=[],buildings=[],props=[],ramps=[],objects=[],items=[],lines=[],robots=[],spans=[],carts=[]
- function solid(kind,x,z,w,d,base,top,type='tile',extra={}){
-  let o={kind,x,z,w,d,base,top,type,...extra}
-  solids.push(o); return o
- }
- const prop=(...args)=>{let o=solid(...args);props.push(o);return o}
- const fish=(x,z,y=.85)=>items.push({x,z,y,taken:false})
- const parked=(x,z,y,yaw)=>carts.push({x,z,y,yaw})
- const loose=(kind,x,z,y=.15)=>objects.push({kind,x,z,y})
- const ramp=(x,z,dx,dz,len=6,rise=1.8,base=0,width=3.45)=>{
-  const r=solid('ramp',x,z,dx?len:width,dz?len:width,base,base+rise,'wood',{len,rise,dx,dz,width})
-  ramps.push(r)
-  return r
- }
- const south=90,north=-87
- parked(-104,-2,0,Math.PI/2)
- // Each wing has independently traversable AC ledges, balconies and roof.
- function wing(x,z,w,d,sign,h,style){
-  const office=style===5
-  const b=solid('house',x,z,w,d,0,h,'tile',{sign,style,office})
-  buildings.push(b)
-  const front=z+sign*d*.5
-  const escape=b.escape=sign===1&&Math.abs(x+73.825)<.2&&Math.abs(front+9.7)<.2
-  if(escape){
-    // A continuous walking plane over each flight avoids step-by-step camera impacts.
-    for(let j=0;j<4;j++){
-      const a=x-10.7+j*5.24,y=.15+3.3*j,zz=front+2.28
-      prop('stairs',a+1.95,zz,3.9,2.06,y,y+3.3,'metal',{rise:3.3})
-      prop('landing',a+4.57,zz,1.34,2.06,y+3.13,y+3.3,'metal',{end:j===3})
-      for(let dir of [-1,1]){
-       if(dir===-1&&j===3)continue
-       solid('rail',a+4.57,zz+dir*.96,1.34,.067,y+3.3,y+4.25,'metal')
+export function district() {
+  const solids = [],
+    blocks = [],
+    buildings = [],
+    props = [],
+    ramps = [],
+    objects = [],
+    items = [],
+    lines = [],
+    robots = [],
+    spans = [],
+    carts = []
+  function solid(kind, x, z, w, d, base, top, type = 'tile', extra = {}) {
+    let o = { kind, x, z, w, d, base, top, type, ...extra }
+    solids.push(o)
+    return o
+  }
+  const prop = (...args) => {
+    let o = solid(...args)
+    props.push(o)
+    return o
+  }
+  const fish = (x, z, y = 0.85) => items.push({ x, z, y, taken: false })
+  const parked = (x, z, y, yaw) => carts.push({ x, z, y, yaw })
+  const loose = (kind, x, z, y = 0.15, extra = {}) => objects.push({ kind, x, z, y, ...extra })
+  const ramp = (x, z, dx, dz, len = 6, rise = 1.8, base = 0, width = 3.45) => {
+    const r = solid('ramp', x, z, dx ? len : width, dz ? len : width, base, base + rise, 'wood', {
+      len,
+      rise,
+      dx,
+      dz,
+      width,
+    })
+    ramps.push(r)
+    return r
+  }
+  const south = 90,
+    north = -87
+  parked(-104, -2, 0, Math.PI / 2)
+  // Each wing has independently traversable AC ledges, balconies and roof.
+  function wing(x, z, w, d, sign, h, style) {
+    const office = style === 5
+    const b = solid('house', x, z, w, d, 0, h, 'tile', { sign, style, office })
+    buildings.push(b)
+    const front = z + sign * d * 0.5
+    const escape = (b.escape =
+      sign === 1 && Math.abs(x + 73.825) < 0.2 && Math.abs(front + 9.7) < 0.2)
+    if (escape) {
+      // A continuous walking plane over each flight avoids step-by-step camera impacts.
+      for (let j = 0; j < 4; j++) {
+        const a = x - 10.7 + j * 5.24,
+          y = 0.15 + 3.3 * j,
+          zz = front + 2.28
+        prop('stairs', a + 1.95, zz, 3.9, 2.06, y, y + 3.3, 'metal', { rise: 3.3 })
+        prop('landing', a + 4.57, zz, 1.34, 2.06, y + 3.13, y + 3.3, 'metal', { end: j === 3 })
+        for (let dir of [-1, 1]) {
+          if (dir === -1 && j === 3) continue
+          solid('rail', a + 4.57, zz + dir * 0.96, 1.34, 0.067, y + 3.3, y + 4.25, 'metal')
+        }
+        if (j === 3) {
+          prop('roofdeck', a + 4.57, front + 0.675, 1.34, 1.15, h - 0.17, h, 'metal')
+          prop('endstop', a + 5.24, front + 1.68, 0.064, 3.11, h, h + 0.97, 'metal')
+        }
+        for (const dir of [-1, 1])
+          prop('strut', a + 4.5, zz + dir * 0.94, 0.093, 0.093, 0.15, y + 3.13, 'metal')
+        for (let i = 0; i < 18; i++) {
+          const u = (i + 0.5) / 18
+          for (let dir of [-1, 1])
+            solid(
+              'rail',
+              a + 3.9 * u,
+              zz + dir * 0.96,
+              3.9 / 18,
+              0.068,
+              y + u * 3.3 - 0.03,
+              y + u * 3.3 + 0.95,
+              'metal',
+            )
+        }
       }
-      if(j===3){
-       prop('roofdeck',a+4.57,front+.675,1.34,1.15,h-.17,h,'metal')
-       prop('endstop',a+5.24,front+1.68,.064,3.11,h,h+.97,'metal')
+      prop('roofsign', x - 11.92, front + 3.4, 0.13, 0.13, 0.15, 2.76, 'metal')
+    } else if (!office) {
+      for (let floor = 0; floor < Math.round(h / 3.3); floor++) {
+        const y = floor * 3.3 + 0.15
+        prop('ac', x - sign * 3.28, front + sign * 0.36, 1.14, 0.72, y + 0.98, y + 1.55, 'metal', {
+          sign,
+          white: (floor + style) % 2 === 0,
+        })
+        if (y + 3.31 < h) {
+          prop('balcony', x, front + sign * 0.86, 3.95, 1.74, y + 3.08, y + 3.3, 'metal', { sign })
+          solid('rail', x, front + sign * 1.69, 3.95, 0.055, y + 3.3, y + 4.27, 'metal')
+          for (let r of [-1, 1])
+            solid('rail', x + r * 1.94, front + sign * 0.86, 0.07, 1.69, y + 3.3, y + 4.27, 'metal')
+        }
       }
-      for(const dir of [-1,1])prop('strut',a+4.5,zz+dir*.94,.093,.093,.15,y+3.13,'metal')
-      for(let i=0;i<18;i++){
-        const u=(i+.5)/18
-        for(let dir of [-1,1])solid('rail',a+3.9*u,zz+dir*.96,3.9/18,.068,y+u*3.3-.03,y+u*3.3+.95,'metal')
+      for (let side of [-1, 1])
+        if (w > 18) {
+          const width = w / 2 - 5.15
+          prop(
+            'awning',
+            x + side * (4.72 + width / 2),
+            front + sign * 0.69,
+            width,
+            1.38,
+            2.75,
+            3.27,
+            'tile',
+            { sign, style: (style + (side + 1) / 2) % 3 },
+          )
+        }
+    }
+    if (style % 2 === 0)
+      prop('dish', x + w * 0.27, z + sign * 2.59, 1.16, 1.01, h, h + 1.68, 'metal', { sign })
+    const tx = x + w * 0.29,
+      tz = z - sign * d * 0.29
+    prop('tank', tx, tz, 2.02, 2.02, h, h + 2.35, 'metal', { radius: 1.01 })
+    prop('cooler', x - w * 0.31, tz, 2.34, 1.36, h, h + 1.18, 'metal')
+    return b
+  }
+  for (let j = 0; j < 2; j++)
+    for (let i = 0; i < 2; i++) {
+      let west = X[i] + 6.1,
+        east = X[i + 1] - 6.1,
+        n = Z[j] + 6.1,
+        s = Z[j + 1] - 6.1
+      const block = solid(
+        'walk',
+        (west + east) * 0.5,
+        (n + s) * 0.5,
+        east - west,
+        s - n,
+        -0.2,
+        0.15,
+        'tile',
+        { park: i * j === 1, round: 2.1 },
+      )
+      blocks.push(block)
+      if (block.park) continue
+      const pitch = (block.w - 7.2) / 4
+      for (let sign of [1, -1]) {
+        const z = sign > 0 ? s - 14.6 : n + 14.6
+        for (let k = 0; k < 4; k++) {
+          // Retain the centres of paired takeoffs and the ends of the footbridges.
+          const row = 2 * (i + 2 * j) + (sign < 0 ? 1 : 0)
+          const floors = [
+            [5, 4, 4, 8],
+            [3, 4, 6, 4],
+            [8, 4, 3, 6],
+            [6, 4, 4, 9],
+            [3, 4, 6, 7],
+            [7, 4, 4, 3],
+          ][row][k]
+          const inset = [
+            [5.65, 2.5, 6.4, 4.4],
+            [6.5, 4.7, 4.2, 5.2],
+            [3.2, 6.2, 4.5, 6.1],
+            [5.2, 5.4, 7.5, 4.6],
+            [6.3, 3.5, 6.8, 3.8],
+            [6.8, 4.7, 5.2, 6.7],
+          ][row][k]
+          const x = west + 3.6 + (k + 0.5) * pitch,
+            w = pitch - inset,
+            h = 0.15 + 3.3 * floors
+          const style = floors >= 7 ? 5 : (k + i + 2 * j + (sign === 1 ? 0 : 2)) % 5
+          // Recess selected outer wings to make space for corner terraces.
+          const setback = k === 3 ? 2.4 + (row % 3) : k === 0 && row > 0 ? 1.72 : 0
+          const b = wing(x, z - sign * setback * 0.5, w, 22 - setback, sign, h, style)
+          if (k === 2) {
+            const alley = x - pitch * 0.5
+            for (const dz of [-6, 3, 9]) fish(alley, z + dz)
+          }
+          if ((b.z === -20.7 && b.x < -88) || (b.z === 20.7 && b.x > -60 && b.x < -38))
+            solid('ad', x + sign * 5.9, z + sign * 11.327, 5.55, 0.33, 3.925, 6.695, 'metal')
+
+          if (k === 1 || k === 2) {
+            fish(x, z + sign * 6, h + 0.91)
+            if (!b.escape) fish(x, z + sign * 11.9, h - 2.55)
+            if (k === 1) {
+              parked(x, z + sign * 2, h, sign > 0 ? Math.PI : 0)
+              lines.push({ x, z: z - sign * 4, y: h })
+              for (let u of [-3, 3])
+                prop('pin', x + u, z - sign * 4, 0.12, 0.12, h, h + 2.38, 'metal', { radius: 0.06 })
+            }
+            if (k === 2) {
+              ramp(x, z + sign * 7.95, 0, sign, 5.9, 1.85, h)
+              fish(x, z + sign * 13.4, h + 3.75)
+            }
+          }
+          if (k % 2 === 0) {
+            loose('bin', x + sign * 3.28, b.z + sign * (b.d * 0.5 + 1.32), 0.15, { sign })
+            if (k === 0) loose('box', x + sign * 4.15, b.z + sign * (b.d * 0.5 + 1.51))
+            loose('tyre', x + 5.2, z - sign * 4, h)
+          }
+        }
       }
+      for (let a of [-1, 1]) {
+        const x = block.x + a * (block.w * 0.5 - 11.6),
+          z = block.z
+        wing(x, z, 16, 14, a, 0.15 + 3.3 * (a === 1 ? 3 + i : 5 + j), 3)
+        fish(x - a * 14, z)
+      }
+      // Across the central alley, away from the roof jumps.
+      spans.push({ x: west + 3.6 + 1.5 * pitch, z: block.z, d: block.d - 51.2, h: 13.35 })
+      prop('lamp', west + 1.35, block.z, 0.28, 0.28, 0.15, 7, 'metal', { radius: 0.14, sign: -1 })
+      prop('lamp', east - 1.35, block.z, 0.28, 0.28, 0.15, 7, 'metal', { radius: 0.14, sign: 1 })
     }
-    prop('roofsign',x-11.92,front+3.4,.13,.13,.15,2.76,'metal')
-  }else if(!office){
-   for(let floor=0;floor<Math.round(h/3.3);floor++){
-    const y=floor*3.3+.15
-    prop('ac',x-sign*3.28,front+sign*.36,1.14,.72,y+.98,y+1.55,'metal',{sign,white:(floor+style)%2===0})
-    if(y+3.31<h){
-      prop('balcony',x,front+sign*.86,3.95,1.74,y+3.08,y+3.3,'metal',{sign})
-      solid('rail',x,front+sign*1.69,3.95,.055,y+3.3,y+4.27,'metal')
-      for(let r of [-1,1])solid('rail',x+r*1.94,front+sign*.86,.07,1.69,y+3.3,y+4.27,'metal')
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 3; j++) {
+      const x = X[i],
+        z = Z[j]
+      for (let s of [-1, 1])
+        for (let t of [-1, 1]) {
+          let border = i + s * 0.5 < 0 || i + s * 0.5 > 2 || j + t * 0.5 < 0 || j + t * 0.5 > 2
+          solid(
+            'signpost',
+            x + s * 8.14,
+            z + t * 8.14,
+            0.13,
+            0.13,
+            border ? 0 : 0.15,
+            3.54,
+            'metal',
+            { radius: 0.066 },
+          )
+          solid(
+            'blade',
+            x + s * 9.16,
+            z + t * 8.14,
+            1.88,
+            0.062,
+            (border ? 0 : 0.15) + 2.57,
+            (border ? 0 : 0.15) + 3.0,
+            'metal',
+          )
+          solid(
+            'blade',
+            x + s * 8.14,
+            z + t * 9.16,
+            0.062,
+            1.88,
+            (border ? 0 : 0.15) + 3.055,
+            (border ? 0 : 0.15) + 3.475,
+            'metal',
+          )
+          robots.push(
+            prop(
+              'robot',
+              x + s * 6.85,
+              z + t * 6.85,
+              0.27,
+              0.27,
+              border ? 0 : 0.15,
+              3.56,
+              'metal',
+              { s, t, i, j, radius: 0.145 },
+            ),
+          )
+        }
     }
-   }
-   for(let side of [-1,1])if(w>18){
-    const width=w/2-5.15
-    prop('awning',x+side*(4.72+width/2),front+sign*.69,width,1.38,2.75,3.27,'tile',{sign,style:(style+(side+1)/2)%3})
-   }
+  for (let i of [0, 1, 2]) {
+    for (let seg of [0, 1]) {
+      const x = (X[seg] + X[seg + 1]) / 2,
+        z = Z[i]
+      for (let s of [-1, 1]) {
+        prop(
+          'lamp',
+          i === 1 && seg === 0 && s < 0 ? -88.82 : x + s * 12.55,
+          z + s * 6.59,
+          0.28,
+          0.28,
+          (i === 0 && s < 0) || (i === 2 && s > 0) ? 0 : 0.15,
+          7,
+          'metal',
+          { radius: 0.14, sign: s, across: true },
+        )
+      }
+      loose('cone', x + 12, z + 4.92, 0)
+      loose('divider', x + 16, z + 4.85, 0)
+      loose('tyre', x + 14, z + 4.78, 0)
+      prop('cover', x - 8, z + (i === 2 && seg === 1 ? -3 : 3), 0.74, 0.74, -0.01, 0.017, 'metal', {
+        radius: 0.37,
+      })
+      if (i !== 1 || seg !== 0) for (let k of [-37, -16, 18, 34]) fish(x + k, z + (seg ? 2 : -2))
+      for (let k of [-24, 0, 25]) fish(X[i] + (seg ? 2 : -2), (Z[seg] + Z[seg + 1]) / 2 + k)
+    }
   }
-  if(style%2===0)prop('dish',x+w*.27,z+sign*2.59,1.16,1.01,h,h+1.68,'metal',{sign})
-  const tx=x+w*.29,tz=z-sign*d*.29
-  prop('tank',tx,tz,2.02,2.02,h,h+2.35,'metal',{radius:1.01})
-  prop('cooler',x-w*.31,tz,2.34,1.36,h,h+1.18,'metal')
-  return b
- }
- for(let j=0;j<2;j++)for(let i=0;i<2;i++){
-  let west=X[i]+6.1,east=X[i+1]-6.1,n=Z[j]+6.1,s=Z[j+1]-6.1
-  const block=solid('walk',(west+east)*.5,(n+s)*.5,east-west,s-n,-.2,.15,'tile',{park:i*j===1,round:2.1})
-  blocks.push(block)
-  if(block.park) continue
-  const pitch=(block.w-7.2)/4
-  for(let sign of [1,-1]){
-   const z=sign>0?s-14.6:n+14.6
-   for(let k=0;k<4;k++){
-    // Retain the centres of paired takeoffs and the ends of the footbridges.
-    const row=2*(i+2*j)+(sign<0?1:0)
-    const floors=[[5,4,4,8],[3,4,6,4],[8,4,3,6],[6,4,4,9],[3,4,6,7],[7,4,4,3]][row][k]
-    const inset=[[5.65,2.5,6.4,4.4],[6.5,4.7,4.2,5.2],[3.2,6.2,4.5,6.1],
-      [5.2,5.4,7.5,4.6],[6.3,3.5,6.8,3.8],[6.8,4.7,5.2,6.7]][row][k]
-    const x=west+3.6+(k+.5)*pitch,w=pitch-inset,h=.15+3.3*floors
-    const style=floors>=7?5:(k+i+2*j+(sign===1?0:2))%5
-    const b=wing(x,z,w,22,sign,h,style)
-    if(k===2){
-     const alley=x-pitch*.5
-     for(const dz of [-6,3,9])fish(alley,z+dz)
-    }
-    if(b.z===-20.7&&b.x< -88||b.z===20.7&&b.x> -60&&b.x< -38)
-      solid('ad',x+sign*5.9,z+sign*11.327,5.55,.33,3.925,6.695,'metal')
+  // An off-centre launch lane, an open return lane and two successive street gaps.
+  for (let [x, z] of [
+    [-98, -2],
+    [-90, -1.36],
+    [-82, -1.68],
+    [-76, -2],
+  ])
+    fish(x, z)
+  for (let [x, z] of [
+    [-96, 4.88],
+    [-93.92, 4.88],
+    [-88, -4.99],
+  ])
+    loose('divider', x, z, 0)
+  for (let [x, z, bloom] of [
+    [-90, 7.02, true],
+    [-59.7, -7.13, false],
+  ])
+    prop('tree', x, z, 0.48, 0.48, 0.15, 5.4, 'wood', { radius: 0.245, bloom })
+  for (let [x, z] of [
+    [-104.3, -8.02],
+    [-91.54, -8.21],
+    [-42, 7.72],
+  ])
+    prop('benchSeat', x, z, 2.18, 0.7, 0.15, 1.12, 'wood', { sign: z > 0 ? -1 : 1 })
 
-    if(k===1||k===2){
-     fish(x,z+sign*6,h+.91)
-     if(!b.escape)fish(x,z+sign*11.9,h-2.55)
-     if(k===1){
-      parked(x,z+sign*2,h,sign>0?Math.PI:0)
-      lines.push({x,z:z-sign*4,y:h})
-      for(let u of [-3,3]) prop('pin',x+u,z-sign*4,.12,.12,h,h+2.38,'metal',{radius:.06})
-     }
-     if(k===2){
-      ramp(x,z+sign*7.95,0,sign,5.9,1.85,h)
-      fish(x,z+sign*13.4,h+3.75)
-     }
-    }
-    if(k%2===0){
+  ramp(-70, -2, 1, 0, 6.6, 1.65)
+  for (let [x, y] of [
+    [-70, 1.4],
+    [-66, 2.7],
+    [-60, 4.4],
+    [-52, 4.4],
+    [-44, 2.9],
+    [-28, 0.9],
+    [-16, 0.9],
+  ])
+    fish(x, -2, y)
+  for (let s of [-1, 1]) loose('cone', -73, -2 + s * 2.25, 0)
+  ramp(117, 38, 0, -1, 6, 1.65)
+  ramp(2, -23, 0, -1, 5.2, 1.34)
+  ramp(-36, 1.65, 1, 0, 5.5, 1.2)
+  ramp(-53, -84.9, -1, 0)
+  ramp(47, 92, -1, 0, 7, 2.25)
+  ramp(-124, 63, 0, 1, 7, 2)
+  for (let z = 128; z < 462; z += 17) fish(viaduct(z) + 2, z)
+  parked(-116, 121, 0, Math.PI)
+  // Low detour barriers at the limits of the playable roads.
+  const gate = (x, z, ew, length = 14) =>
+    prop('barrier', x, z, ew ? 0.72 : length, ew ? length : 0.72, 0, 1.12)
+  for (let x of [-135.45, 130.45]) gate(x, 1.5, true, 204)
+  gate(-2.5, -100.45, false, 266)
+  gate(8.5, 103.45, false, 244)
+  gate(-132.4, 103.45, false, 5.9)
 
-     prop('bin',x+sign*3.28,z+sign*12.32,.73,.78,.15,1.34,'metal',{sign})
-     loose('tyre',x+5.2,z-sign*4,h)
-    }
-   }
+  gate(viaduct(468.42), 468.42, false, 16)
+  return {
+    loose,
+    buildings,
+    blocks,
+    solids,
+    objects,
+    ramps,
+    props,
+    items,
+    carts,
+    robots,
+    spans,
+    lines,
+    solid,
+    prop,
+    fish,
+    parked,
+    ramp,
   }
-  for(let a of [-1,1]){
-   const x=block.x+a*(block.w*.5-11.6),z=block.z
-   wing(x,z,16,14,a,.15+3.3*(a===1?3+i:5+j),3)
-   fish(x-a*14,z)
-  }
-  // Across the central alley, away from the roof jumps.
-  spans.push({x:west+3.6+1.5*pitch,z:block.z,d:block.d-51.2,h:13.35})
-  prop('lamp',west+1.35,block.z,.28,.28,.15,7,'metal',{radius:.14,sign:-1})
-  prop('lamp',east-1.35,block.z,.28,.28,.15,7,'metal',{radius:.14,sign:1})
- }
- for(let i=0;i<3;i++) for(let j=0;j<3;j++){
-   const x=X[i],z=Z[j]
-   for(let s of [-1,1]) for(let t of [-1,1]){
-    let border=i+s*.5<0||i+s*.5>2||j+t*.5<0||j+t*.5>2
-    solid('signpost',x+s*8.14,z+t*8.14,.13,.13,border?0:.15,3.54,'metal',{radius:.066})
-    solid('blade',x+s*9.16,z+t*8.14,1.88,.062,(border?0:.15)+2.57,(border?0:.15)+3.0,'metal')
-    solid('blade',x+s*8.14,z+t*9.16,.062,1.88,(border?0:.15)+3.055,(border?0:.15)+3.475,'metal')
-    robots.push(prop('robot',x+s*6.85,z+t*6.85,.27,.27,border?0:.15,3.56,'metal',{s,t,i,j,radius:.145}))
-   }
- }
- for(let i of [0,1,2]){
-  for(let seg of [0,1]){
-   const x=(X[seg]+X[seg+1])/2,z=Z[i]
-   for(let s of [-1,1]){
-    prop('lamp',i===1&&seg===0&&s<0?-88.82:x+s*12.55,z+s*6.59,.28,.28,i===0&&s<0||i===2&&s>0?0:.15,7,'metal',{radius:.14,sign:s,across:true})
-   }
-   loose('cone',x+12,z+4.92,0);loose('divider',x+16,z+4.85,0)
-   loose('tyre',x+14,z+4.78,0)
-   prop('cover',x-8,z+3,.74,.74,-.01,.017,'metal',{radius:.37})
-   if(i!==1||seg!==0) for(let k of [-37,-16,18,34])fish(x+k,z+(seg?2:-2))
-   for(let k of [-24,0,25])fish(X[i]+(seg?2:-2),(Z[seg]+Z[seg+1])/2+k)
-  }
- }
- // An off-centre launch lane, an open return lane and two successive street gaps.
- for(let [x,z] of [[-98,-2],[-90,-1.36],[-82,-1.68],[-76,-2]])fish(x,z)
- for(let [x,z] of [[-96,4.88],[-93.92,4.88],[-88,-4.99]])loose('divider',x,z,0)
- for(let [x,z,bloom] of [[-90,7.02,true],[-59.7,-7.13,false]])prop('tree',x,z,.48,.48,.15,5.4,'wood',{radius:.245,bloom})
- for(let [x,z] of [[-104.3,-8.02],[-91.54,-8.21],[-42,7.72]])prop('benchSeat',x,z,2.18,.7,.15,1.12,'wood',{sign:z>0?-1:1})
- 
- ramp(-70,-2,1,0,6.6,1.65)
- for(let [x,y] of [[-70,1.4],[-66,2.7],[-60,4.4],[-52,4.4],[-44,2.9],[-28,.9],[-16,.9]])fish(x,-2,y)
- for(let s of [-1,1])loose('cone',-73,-2+s*2.25,0)
- ramp(117,38,0,-1,6,1.65);ramp(2,-23,0,-1,5.2,1.34);ramp(-36,1.65,1,0,5.5,1.2)
- ramp(-53,-84.9,-1,0); ramp(47,92,-1,0,7,2.25);ramp(-124,63,0,1,7,2)
- for(let z=128;z<462;z+=17)fish(viaduct(z)+2,z)
- parked(-116,121,0,Math.PI)
- // Low detour barriers at the limits of the playable roads.
- const gate=(x,z,ew,length=14)=>prop('barrier',x,z,ew?.72:length,ew?length:.72,0,1.12)
- for(let x of [-135.45,130.45])gate(x,1.5,true,204)
- gate(-2.5,-100.45,false,266)
- gate(8.5,103.45,false,244)
- gate(-132.4,103.45,false,5.9)
-
- gate(viaduct(468.42),468.42,false,16)
- return {buildings,blocks,solids,objects,ramps,props,items,carts,robots,spans,lines,solid,prop,fish,parked,ramp}
 }

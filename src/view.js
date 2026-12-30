@@ -1,29 +1,49 @@
-import {reflections} from './finishes.js'
-import {effects} from './effects.js'
+import { reflections } from './finishes.js'
+import { effects } from './effects.js'
 import * as T from 'three'
-import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
-import {asset} from './asset.js'
-import {V,mesh,group,shadow,glow} from './art.js'
-import {prepareMaterials,finish} from './materials.js'
-import {cityArt} from './city.js'
-import {trolley} from './trolley.js'
-import {player,pickups,preload} from './actors.js'
-import {clamp,damp,angle,dist,TAU} from './sim.js'
-import {within,slopeX,slopeZ,elevation} from './layout.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { asset } from './asset.js'
+import { V, mesh, group, shadow, glow } from './art.js'
+import { prepareMaterials, finish } from './materials.js'
+import { cityArt } from './city.js'
+import { trolley } from './trolley.js'
+import { player, pickups, preload } from './actors.js'
+import { clamp, damp, angle, dist, TAU } from './sim.js'
+import { within, slopeX, slopeZ, elevation } from './layout.js'
 
-function atmosphere(scene,sky,moon,game){
- const flare=document.querySelector('#vignette')
- const sun=new T.DirectionalLight(0xffd19c,2.4),hemi=new T.HemisphereLight(0xfff0e3,0xffceb9,1.8)
- scene.add(sun,hemi,sun.target)
- sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00015;sun.shadow.normalBias=.024
- Object.assign(sun.shadow.camera,{left:-39,right:39,top:39,bottom:-39,near:.1,far:189});sun.shadow.camera.updateProjectionMatrix()
- const col=new T.Color()
- const dir=V(1,.5,.16)
- const shader=new T.ShaderMaterial({
-  uniforms:{image:{value:sky},moon:{value:moon},dir:{value:dir},day:{value:1},heat:{value:0}},
-  depthWrite:false,side:T.BackSide,
-  vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}',
-  fragmentShader:`uniform sampler2D image,moon;
+function atmosphere(scene, sky, moon, game) {
+  const flare = document.querySelector('#vignette')
+  const sun = new T.DirectionalLight(0xffd19c, 2.4),
+    hemi = new T.HemisphereLight(0xfff0e3, 0xffceb9, 1.8)
+  scene.add(sun, hemi, sun.target)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.bias = -0.00015
+  sun.shadow.normalBias = 0.024
+  Object.assign(sun.shadow.camera, {
+    left: -39,
+    right: 39,
+    top: 39,
+    bottom: -39,
+    near: 0.1,
+    far: 189,
+  })
+  sun.shadow.camera.updateProjectionMatrix()
+  const col = new T.Color()
+  const dir = V(1, 0.5, 0.16)
+  const shader = new T.ShaderMaterial({
+    uniforms: {
+      image: { value: sky },
+      moon: { value: moon },
+      dir: { value: dir },
+      day: { value: 1 },
+      heat: { value: 0 },
+    },
+    depthWrite: false,
+    side: T.BackSide,
+    vertexShader:
+      'varying vec3 ray;void main(){ray=position;gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}',
+    fragmentShader: `uniform sampler2D image,moon;
   uniform vec3 dir;
   uniform float day,heat;
   varying vec3 ray;
@@ -48,189 +68,362 @@ function atmosphere(scene,sky,moon,game){
    }
    gl_FragColor=vec4(mix(nightColor,dayColor,day),1.);
    #include <colorspace_fragment>
-  }`})
- const dome=mesh(scene,new T.SphereGeometry(500,48,32),shader,0,0,0)
- dome.castShadow=dome.receiveShadow=false;dome.frustumCulled=false;dome.renderOrder=-100
- scene.fog=new T.FogExp2(0xf1c99e,.00365)
- return (p,clock,camera)=>{
-   const a=(clock-360)/1440*TAU,h=Math.sin(a),day=clamp((h+.158)*3.7,0,1),heat=clamp(1.26-h,0,1)
-   dir.set(Math.cos(a),h,.51-.44*h).normalize()
-   shader.uniforms.day.value=day;shader.uniforms.heat.value=heat
-   dome.position.copy(camera.position)
-   const proj=dir.clone().multiplyScalar(245).add(camera.position).project(camera)
-   let vis=day*(1-Math.min(1,Math.hypot(proj.x,proj.y)*.86))
-   if(proj.z>1||h<=0)vis=0
-   if(vis>0){
-    for(let i=1;i<90;i++){
-     let x=camera.position.x+dir.x*i,z=camera.position.z+dir.z*i
-     if(game.nearby(x,z).some(b=>b.top>camera.position.y+dir.y*i&&within(b,x,z))){vis=0;break}
-    }
-   }
-   flare.style.opacity=vis*.5
-   flare.style.setProperty('--sun-x',(proj.x*.5+.5)*100+'%')
-   flare.style.setProperty('--sun-y',(.5-proj.y*.5)*100+'%')
-   const x=Math.round(p.x*3)/3,z=Math.round(p.z*3)/3
-   sun.target.position.set(x,p.y+elevation(x,z),z);sun.position.copy(sun.target.position).addScaledVector(dir,h<0?-80:80)
-   sun.color.set('#a1c6ff').lerp(col.set('#ffdfad').lerp(new T.Color('#fffaf2'),1-heat),day)
-   sun.intensity=(.47+2.9*day)*clamp(Math.abs(h)*4,.09,1)
-   hemi.intensity=.62+day*1.04;hemi.color.set('#739cef').lerp(col.set('#fff5ef'),day)
-   hemi.groundColor.set('#535177').lerp(col.set('#e0c7bb'),day)
-   scene.environmentRotation.y=scene.environment.isCubeTexture?0:-a;scene.environmentIntensity=scene.environment.isCubeTexture?1.05:.24+.59*day
-   scene.fog.color.set('#1b2c50').lerp(col.set('#edc7a9'),day)
-   for(const m of [...finish.windows,...finish.shops]){
-    m.emissiveMap=m.map;m.emissive.set('#ffbe6e');m.emissiveIntensity=(1-day)*([2.16,.036,.093,2.54,.06,1.6][finish.windows.indexOf(m)]??1.43)
-   }
-   finish.glass.forEach((m,i)=>{
-     m.emissiveMap=m.map;m.emissive.set('#ffbb61');m.emissiveIntensity=(1-day)*[.06,3.9,.07,4.15,.23][i]
-   })
-   finish.lamp.color.set(day>.5?'#e7ded6':'#ffe39e')
- }
-}
-export class View{
- constructor(canvas,settings,game){
-  this.settings=settings;this.game=game
-  const gl=this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
-  gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap
-  this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(52,1,.045,590)
-  this.yaw=Math.PI/2;this.focus=V();this.pitch=.204;this.zoom=1;this.since=0;this.first=true;this.scale=1;this.autoScale=1;this.frameCost=0;this.frames=0;this.visual={}
-  this.resize()
- }
- resize(){
-  this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix()
-  this.renderer.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt(2300000/innerWidth/innerHeight),1.7)*this.scale*this.autoScale)
-  this.renderer.setSize(innerWidth,innerHeight,false)
- }
- async init(){
-  let loader=new T.TextureLoader()
-  const [sky,moon,hdri]=await Promise.all([loader.loadAsync(asset('/art/city.webp')),loader.loadAsync(asset('/art/moon.webp')),new HDRLoader().loadAsync(asset('/art/amber.hdr')),prepareMaterials(),preload()])
-  sky.colorSpace=moon.colorSpace=T.SRGBColorSpace
-  const game=this.game,world=this.scene,s=this.district=group(world);s.matrixAutoUpdate=false
-  hdri.mapping=T.EquirectangularReflectionMapping;world.environment=hdri
-  this.sun=atmosphere(world,sky,moon,game)
-  this.city=cityArt(s,game)
-  const rider=this.foreground=group(s)
-  this.fx=effects(rider,game);this.cat=await player(rider,game,sky);this.fish=pickups(rider,game)
-  this.probe=reflections(this)
-  this.carts=game.city.carts.map(a=>{
-   let root=group(rider),drive=trolley(root,game)
-   return dt=>{root.visible=dist(a,game.p)<48;if(root.visible){const active=game.p.riding&&a===game.active;drive(active?game.p:a,active?game.p:{},dt)}}
+  }`,
   })
-  await this.showroom(sky)
-  for(let i=0;i<15;i++)this.cat(.021)
- }
- async showroom(sky){
-   const s=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.01,18)
-   const g=this.game,preview=Object.create(g)
-   preview.floorAt=()=>({h:0,floor:{kind:'tile'}})
-   preview.p={...g.p,x:0,y:0,z:0,yaw:0}
-   preview.time=0
-   s.environment=this.scene.environment;s.environmentIntensity=1.05
-   const background=await new T.TextureLoader().loadAsync(asset('/art/workshop.webp'))
-   background.colorSpace=T.SRGBColorSpace;s.background=background
-   const key=new T.DirectionalLight(0xffebc7,2.17)
-   key.position.set(1.6,1.8,-.5)
-   s.add(key,new T.HemisphereLight(0xfff5ea,0xead0bd,1.74))
-   const cart=group(s),motion=trolley(cart,preview),cat=await player(s,preview,sky)
-   this.rotation=0
-   this.shop=(mode,dt=.033)=>{
-     let foot=mode==='cat'
-     preview.time+=dt
-     const p=preview.p,ratio=innerWidth/innerHeight
-     p.riding=cart.visible=!foot
-     p.yaw=.86+this.rotation+Math.sin(preview.time*.69)*.17
-     motion(p,{},dt);cat(dt)
-     let range=3.65*Math.max(1,Math.min(1.86,1.21/ratio))
-     camera.aspect=ratio;camera.clearViewOffset()
-     const h=.68
-     camera.position.set(0,h+range*.18,-range)
-     camera.lookAt(0,h,0)
-     if(ratio<1)camera.setViewOffset(innerWidth,innerHeight,0,innerHeight*.174,innerWidth,innerHeight)
-     else if(foot)camera.setViewOffset(innerWidth,innerHeight,-innerWidth*.036,0,innerWidth,innerHeight)
-     camera.updateProjectionMatrix()
-     background.repeat.set(Math.min(1,ratio/1.78),Math.min(1,1.78/ratio))
-     background.offset.set((1-background.repeat.x)/2,(1-background.repeat.y)*.34)
-     this.renderer.render(s,camera)
-   }
- }
- // Author the collision and animation poses in street-relative coordinates.
- // Apply the fitted neighbourhood grade once, after foot IK, cloth and wheel contact.
- renderStreet(cam){
-   const root=this.district
-   root.matrix.set(1,0,0,0,slopeX,1,slopeZ,0,0,0,1,0,0,0,0,1)
-   root.matrixWorldNeedsUpdate=true
-   this.renderer.render(this.scene,cam)
-   root.matrix.identity();root.matrixWorldNeedsUpdate=true
- }
- orbit(a,b){this.yaw+=a;this.pitch=clamp(this.pitch+b,.04,1.09);this.since=.88}
- chase(dt){
-  const p=this.game.p,camera=this.camera
-  this.since-=dt
-  if(p.riding&&(p.speed>.16||Math.abs(p.turn)>.03)){
-   if(Math.abs(p.steer)>.25)this.since=Math.min(this.since,.09)
-   if(this.since<0)this.yaw+=angle(p.yaw-this.yaw)*(1-Math.exp(-dt*(13.5-5*p.drift)))
+  const dome = mesh(scene, new T.SphereGeometry(500, 48, 32), shader, 0, 0, 0)
+  dome.castShadow = dome.receiveShadow = false
+  dome.frustumCulled = false
+  dome.renderOrder = -100
+  scene.fog = new T.FogExp2(0xf1c99e, 0.00365)
+  return (p, clock, camera, refresh = true) => {
+    const a = ((clock - 360) / 1440) * TAU,
+      h = Math.sin(a),
+      day = clamp((h + 0.158) * 3.7, 0, 1),
+      heat = clamp(1.26 - h, 0, 1)
+    dir.set(Math.cos(a), h, 0.51 - 0.44 * h).normalize()
+    shader.uniforms.day.value = day
+    shader.uniforms.heat.value = heat
+    dome.position.copy(camera.position)
+    const proj = dir.clone().multiplyScalar(245).add(camera.position).project(camera)
+    let vis = day * (1 - Math.min(1, Math.hypot(proj.x, proj.y) * 0.86))
+    if (proj.z > 1 || h <= 0) vis = 0
+    if (vis > 0) {
+      for (let i = 1; i < 90; i++) {
+        let x = camera.position.x + dir.x * i,
+          z = camera.position.z + dir.z * i
+        if (
+          game.nearby(x, z).some((b) => b.top > camera.position.y + dir.y * i && within(b, x, z))
+        ) {
+          vis = 0
+          break
+        }
+      }
+    }
+    flare.style.opacity = vis * 0.5
+    flare.style.setProperty('--sun-x', (proj.x * 0.5 + 0.5) * 100 + '%')
+    flare.style.setProperty('--sun-y', (0.5 - proj.y * 0.5) * 100 + '%')
+    const x = Math.round(p.x * 3) / 3,
+      z = Math.round(p.z * 3) / 3
+    if (refresh) {
+      const size = game.quality === 'High' ? 2048 : game.quality === 'Fast' ? 768 : 1280
+      if (sun.shadow.mapSize.x !== size) {
+        sun.shadow.map?.dispose()
+        sun.shadow.map = null
+        sun.shadow.mapSize.set(size, size)
+      }
+      sun.target.position.set(x, p.y + elevation(x, z), z)
+      sun.position.copy(sun.target.position).addScaledVector(dir, h < 0 ? -80 : 80)
+    }
+    sun.color.set('#a1c6ff').lerp(col.set('#ffdfad').lerp(new T.Color('#fffaf2'), 1 - heat), day)
+    sun.intensity = (0.47 + 2.9 * day) * clamp(Math.abs(h) * 4, 0.09, 1)
+    hemi.intensity = 0.62 + day * 1.04
+    hemi.color.set('#739cef').lerp(col.set('#fff5ef'), day)
+    hemi.groundColor.set('#535177').lerp(col.set('#e0c7bb'), day)
+    scene.environmentRotation.y = scene.environment.isCubeTexture ? 0 : -a
+    scene.environmentIntensity = scene.environment.isCubeTexture ? 1.05 : 0.24 + 0.59 * day
+    scene.fog.color.set('#1b2c50').lerp(col.set('#edc7a9'), day)
+    for (const m of [...finish.windows, ...finish.shops]) {
+      m.emissiveMap = m.map
+      m.emissive.set('#ffbe6e')
+      m.emissiveIntensity =
+        (1 - day) * ([2.16, 0.036, 0.093, 2.54, 0.06, 1.6][finish.windows.indexOf(m)] ?? 1.43)
+    }
+    finish.glass.forEach((m, i) => {
+      m.emissiveMap = m.map
+      m.emissive.set('#ffbb61')
+      m.emissiveIntensity = (1 - day) * [0.06, 3.9, 0.07, 4.15, 0.23][i]
+    })
+    finish.lamp.emissiveIntensity = 0.04 + (1 - day) * 2.12
   }
-  let pitch=this.pitch,aim=V(Math.sin(this.yaw),0,-Math.cos(this.yaw))
-  const far=[.75,1,1.49][this.zoom]*(p.riding?4.69:3.45)*Math.max(1,Math.min(1.47,.83/camera.aspect))
-  let at=V(p.x,p.y+(p.riding?1.22:.665),p.z)
-  if(this.first||at.distanceTo(this.focus)>6)this.focus.copy(at)
-  this.first=false
-  // Follow horizontal steering promptly. Use a softer vertical spring
-  // over paving joints and let the jumper move inside the frame.
-  const lift=damp(this.focus.y,at.y,p.grounded?13:9,dt)
-  this.focus.lerp(at,1-Math.exp(-dt*32))
-  this.focus.y=lift
-  const extent=far*Math.cos(pitch)
-  camera.position.copy(this.focus).addScaledVector(aim,-extent)
-  camera.position.y+=Math.sin(pitch)*far
-  // Preserve follow distance near movable obstacles. Only opaque architecture
-  // may pull the camera in. Sweep from the shoulder along the entire boom.
-  const end=camera.position.clone()
-  for(let t of this.game.taxis)t.occludes=false
-  for(let i=1;i<=20;i++){
-   const q=V().lerpVectors(this.focus,end,i/20)
-   if(q.y<2.42)for(let t of this.game.taxis){
-     const a=q.x-t.x,b=q.z-t.z,c=Math.cos(t.yaw),s=Math.sin(t.yaw)
-     if(Math.abs(a*c+b*s)<1.09&&Math.abs(a*s-b*c)<2.84)t.occludes=true
-   }
+}
+export class View {
+  constructor(canvas, settings, game) {
+    this.settings = settings
+    this.game = game
+    const gl = (this.renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    }))
+    gl.shadowMap.enabled = true
+    gl.shadowMap.autoUpdate = false
+    this.shadowDue = 0
+    gl.shadowMap.type = T.PCFSoftShadowMap
+    this.scene = new T.Scene()
+    this.camera = new T.PerspectiveCamera(52, 1, 0.045, 590)
+    this.yaw = Math.PI / 2
+    this.focus = V()
+    this.pitch = 0.204
+    this.zoom = 1
+    this.since = 0
+    this.first = true
+    this.scale = 1
+    this.autoScale = 1
+    this.frameCost = 0
+    this.frames = 0
+    this.visual = {}
+    this.resize()
   }
-  for(let i=2;i<=20;i++){
-    let v=V().lerpVectors(this.focus,end,i/20)
-    if(this.game.nearby(v.x,v.z).some(r=>['house','tank','cooler'].includes(r.kind)&&v.y<r.top+.06&&v.y>r.base&&within(r,v.x,v.z,.13))){
-      camera.position.lerpVectors(this.focus,end,(i-1)/20);break
+  resize() {
+    this.camera.aspect = innerWidth / innerHeight
+    this.camera.updateProjectionMatrix()
+    this.renderer.setPixelRatio(
+      Math.min(devicePixelRatio, Math.sqrt(2300000 / innerWidth / innerHeight), 1.7) *
+        this.scale *
+        this.autoScale,
+    )
+    this.renderer.setSize(innerWidth, innerHeight, false)
+  }
+  async init() {
+    let loader = new T.TextureLoader()
+    const [sky, moon, hdri] = await Promise.all([
+      loader.loadAsync(asset('/art/city.webp')),
+      loader.loadAsync(asset('/art/moon.webp')),
+      new HDRLoader().loadAsync(asset('/art/amber.hdr')),
+      prepareMaterials(),
+      preload(),
+    ])
+    sky.colorSpace = moon.colorSpace = T.SRGBColorSpace
+    const game = this.game,
+      world = this.scene,
+      s = (this.district = group(world))
+    s.matrixAutoUpdate = false
+    hdri.mapping = T.EquirectangularReflectionMapping
+    world.environment = hdri
+    this.sun = atmosphere(world, sky, moon, game)
+    this.city = cityArt(s, game, this.camera)
+    const rider = (this.foreground = group(s))
+    this.fx = effects(rider, game)
+    this.cat = await player(rider, game, sky)
+    this.fish = pickups(rider, game)
+    this.probe = reflections(this)
+    this.carts = game.city.carts.map((a) => {
+      let root = group(rider),
+        drive = trolley(root, game)
+      return (dt) => {
+        root.visible = dist(a, game.p) < 48
+        if (root.visible) {
+          const active = game.p.riding && a === game.active
+          drive(active ? game.p : a, active ? game.p : {}, dt)
+        }
+      }
+    })
+    await this.showroom(sky)
+    for (let i = 0; i < 15; i++) this.cat(0.021)
+  }
+  async showroom(sky) {
+    const s = new T.Scene(),
+      camera = new T.PerspectiveCamera(34, 1, 0.01, 18)
+    const g = this.game,
+      preview = Object.create(g)
+    preview.floorAt = () => ({ h: 0, floor: { kind: 'tile' } })
+    preview.p = { ...g.p, x: 0, y: 0, z: 0, yaw: 0 }
+    preview.time = 0
+    s.environment = this.scene.environment
+    s.environmentIntensity = 1.05
+    const background = await new T.TextureLoader().loadAsync(asset('/art/workshop.webp'))
+    background.colorSpace = T.SRGBColorSpace
+    s.background = background
+    const key = new T.DirectionalLight(0xffebc7, 2.17)
+    key.position.set(1.6, 1.8, -0.5)
+    s.add(key, new T.HemisphereLight(0xfff5ea, 0xead0bd, 1.74))
+    const cart = group(s),
+      motion = trolley(cart, preview),
+      cat = await player(s, preview, sky)
+    this.rotation = 0
+    this.shop = (mode, dt = 0.033) => {
+      let foot = mode === 'cat'
+      preview.time += dt
+      const p = preview.p,
+        ratio = innerWidth / innerHeight
+      p.riding = cart.visible = !foot
+      p.yaw = 0.86 + this.rotation + Math.sin(preview.time * 0.69) * 0.17
+      motion(p, {}, dt)
+      cat(dt)
+      let range = 3.65 * Math.max(1, Math.min(1.86, 1.21 / ratio))
+      camera.aspect = ratio
+      camera.clearViewOffset()
+      const h = 0.68
+      camera.position.set(0, h + range * 0.18, -range)
+      camera.lookAt(0, h, 0)
+      if (ratio < 1)
+        camera.setViewOffset(
+          innerWidth,
+          innerHeight,
+          0,
+          innerHeight * 0.174,
+          innerWidth,
+          innerHeight,
+        )
+      else if (foot)
+        camera.setViewOffset(
+          innerWidth,
+          innerHeight,
+          -innerWidth * 0.036,
+          0,
+          innerWidth,
+          innerHeight,
+        )
+      camera.updateProjectionMatrix()
+      background.repeat.set(Math.min(1, ratio / 1.78), Math.min(1, 1.78 / ratio))
+      background.offset.set((1 - background.repeat.x) / 2, (1 - background.repeat.y) * 0.34)
+      this.renderer.render(s, camera)
     }
   }
-  const shake=(p.shock||0)*.31
-  camera.position.y+=elevation(this.focus.x,this.focus.z)+shake*Math.cos(this.game.time*119)
-  camera.position.x+=shake*Math.sin(this.game.time*97)
-  camera.fov=damp(camera.fov,(camera.aspect<.75?62:48)+p.speed*.36+(p.boosting?3:0),6,dt)
-  camera.updateProjectionMatrix()
-  const target=this.focus.clone().addScaledVector(aim,.62+p.speed*.066)
-  target.y+=elevation(this.focus.x,this.focus.z)
-  camera.lookAt(target);camera.updateMatrixWorld()
- }
- draw(dt,blend=1){
-  const g=this.game,current=g.p,prev=g.previous
-  if(prev&&prev.riding===current.riding){
-    const pose=Object.assign(this.visual,current)
-    for(const key of ['x','y','z','pitch','bank','heave','speed','turn','land','bump','vy','drive']){
-     pose[key]=prev[key]+(current[key]-prev[key])*blend
-    }
-    pose.yaw=prev.yaw+angle(current.yaw-prev.yaw)*blend
-    g.p=pose
+  // Author the collision and animation poses in street-relative coordinates.
+  // Apply the fitted neighbourhood grade once, after foot IK, cloth and wheel contact.
+  renderStreet(cam) {
+    const root = this.district
+    root.matrix.set(1, 0, 0, 0, slopeX, 1, slopeZ, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+    root.matrixWorldNeedsUpdate = true
+    this.renderer.render(this.scene, cam)
+    root.matrix.identity()
+    root.matrixWorldNeedsUpdate = true
   }
-  this.chase(dt);this.sun(g.p,g.clock,this.camera);this.cat(dt);this.fish(this.yaw);this.city(dt)
-  this.carts.forEach(fn=>fn(dt))
-  this.fx.draw(dt,this.camera);this.probe()
-  this.renderStreet(this.camera)
-  g.p=current
-  if(this.settings.quality!=='High'){
-    this.frameCost+=dt
-    if(++this.frames>=90){
-      const adjust=this.frameCost>1.84?-.09:this.frameCost<1.12?.045:0
-      let scale=clamp(this.autoScale+adjust,.68,1)
-      if(scale!==this.autoScale){this.autoScale=scale;this.resize()}
-      this.frames=this.frameCost=0
+  orbit(a, b) {
+    this.yaw += a
+    this.pitch = clamp(this.pitch + b, 0.04, 1.09)
+    this.since = 0.88
+  }
+  chase(dt) {
+    const p = this.game.p,
+      camera = this.camera
+    this.since -= dt
+    if (p.riding && (p.speed > 0.16 || Math.abs(p.turn) > 0.03)) {
+      if (Math.abs(p.steer) > 0.25) this.since = Math.min(this.since, 0.09)
+      if (this.since < 0)
+        this.yaw += angle(p.yaw - this.yaw) * (1 - Math.exp(-dt * (13.5 - 5 * p.drift)))
+    }
+    let pitch = this.pitch,
+      aim = V(Math.sin(this.yaw), 0, -Math.cos(this.yaw))
+    const overview = this.zoom === 2 ? clamp((p.z - 125) / 60, 0, 1) : 0
+    pitch += overview * 0.408
+    const far =
+      (1 + overview * 2.45) *
+      [0.75, 1, 1.49][this.zoom] *
+      (p.riding ? 4.69 : 3.45) *
+      Math.max(1, Math.min(1.47, 0.83 / camera.aspect))
+    let at = V(p.x, p.y + (p.riding ? 1.22 : 0.665), p.z)
+    if (this.first || at.distanceTo(this.focus) > 6) this.focus.copy(at)
+    this.first = false
+    // Follow horizontal steering promptly. Use a softer vertical spring
+    // over paving joints and let the jumper move inside the frame.
+    const lift = damp(this.focus.y, at.y, p.grounded ? 13 : 9, dt)
+    this.focus.lerp(at, 1 - Math.exp(-dt * 44))
+    this.focus.y = lift
+    const extent = far * Math.cos(pitch)
+    camera.position.copy(this.focus).addScaledVector(aim, -extent)
+    camera.position.y += Math.sin(pitch) * far
+    // Preserve follow distance near movable obstacles. Only opaque architecture
+    // may pull the camera in. Sweep from the shoulder along the entire boom.
+    const end = camera.position.clone()
+    for (let t of this.game.taxis) t.occludes = false
+    for (let i = 1; i <= 20; i++) {
+      const q = V().lerpVectors(this.focus, end, i / 20)
+      if (q.y < 2.42)
+        for (let t of this.game.taxis) {
+          const a = q.x - t.x,
+            b = q.z - t.z,
+            c = Math.cos(t.yaw),
+            s = Math.sin(t.yaw)
+          if (Math.abs(a * c + b * s) < 1.09 && Math.abs(a * s - b * c) < 2.84) t.occludes = true
+        }
+    }
+    for (let i = 2; i <= 20; i++) {
+      let v = V().lerpVectors(this.focus, end, i / 20)
+      if (
+        this.game
+          .nearby(v.x, v.z)
+          .some(
+            (r) =>
+              ['house', 'tank', 'cooler'].includes(r.kind) &&
+              v.y < r.top + 0.06 &&
+              v.y > r.base &&
+              within(r, v.x, v.z, 0.13),
+          )
+      ) {
+        camera.position.lerpVectors(this.focus, end, (i - 1) / 20)
+        break
+      }
+    }
+    const shake = (p.shock || 0) * 0.31
+    camera.position.y +=
+      elevation(this.focus.x, this.focus.z) + shake * Math.cos(this.game.time * 119)
+    camera.position.x += shake * Math.sin(this.game.time * 97)
+    camera.fov = damp(
+      camera.fov,
+      (camera.aspect < 0.75 ? 62 : 48) + p.speed * 0.36 + (p.boosting ? 3 : 0),
+      6,
+      dt,
+    )
+    camera.updateProjectionMatrix()
+    const target = this.focus.clone().addScaledVector(aim, 0.62 + p.speed * 0.066)
+    target.y += elevation(this.focus.x, this.focus.z)
+    camera.lookAt(target)
+    camera.updateMatrixWorld()
+  }
+  draw(dt, blend = 1) {
+    const g = this.game,
+      current = g.p,
+      prev = g.previous
+    if (prev && prev.riding === current.riding) {
+      const pose = Object.assign(this.visual, current)
+      for (const key of [
+        'x',
+        'y',
+        'z',
+        'pitch',
+        'bank',
+        'heave',
+        'speed',
+        'turn',
+        'land',
+        'bump',
+        'vy',
+        'drive',
+      ]) {
+        pose[key] = prev[key] + (current[key] - prev[key]) * blend
+      }
+      pose.yaw = prev.yaw + angle(current.yaw - prev.yaw) * blend
+      g.p = pose
+    }
+    const fast = this.settings.quality === 'Fast',
+      high = this.settings.quality === 'High'
+    const shadow = this.renderer.shadowMap
+    const refresh =
+      this.first || this.shadowDue <= g.time || Math.abs(g.clock - this.shadowClock) > 1
+    if (refresh) {
+      this.shadowDue = g.time + 1 / (fast ? 12 : high ? 36 : 22)
+      this.shadowClock = g.clock
+    }
+    this.chase(dt)
+    this.sun(g.p, g.clock, this.camera, refresh)
+    this.cat(dt)
+    this.fish(this.yaw)
+    this.city(dt)
+    this.carts.forEach((fn) => fn(dt))
+    this.fx.draw(dt, this.camera)
+    this.probe()
+    shadow.needsUpdate = refresh
+    this.renderStreet(this.camera)
+    g.p = current
+    // Tune resolution in slow steps. A vsync-limited 60 Hz display should not
+    // trigger permanent downsampling just because its interval exceeds 10 ms.
+    this.fastest = Math.min(this.fastest || 1, dt > 0.005 ? dt : 1)
+    this.frameCost += Math.min(dt, 0.045)
+    if (++this.frames >= 64) {
+      const budget = this.fastest <= 0.0098 ? 0.0101 : this.fastest < 0.013 ? 0.0136 : 0.0176
+      const mean = this.frameCost / this.frames
+      const slow = mean > budget * 1.08
+      this.headroom = mean < budget * 0.96 ? (this.headroom || 0) + 1 : 0
+      const adjust = slow ? -0.085 : this.headroom >= 4 ? 0.055 : 0
+      const scale = clamp(this.autoScale + adjust, fast ? 0.75 : high ? 0.68 : 0.72, 1)
+      if (scale !== this.autoScale) {
+        this.headroom = 0
+        this.autoScale = scale
+        this.resize()
+      }
+      this.frames = this.frameCost = 0
     }
   }
- }
 }

@@ -80,7 +80,7 @@ export function makeBridge(scene, game) {
   const bolt = m.gold
   for (let s of [-1, 1]) {
     for (let i of [0, 1]) {
-      const post = group(fixtures, b.x + s * 1.53, b.top,b.z + b.d*(.5-i))
+      const post = group(fixtures, b.x + s * 1.53, b.top, b.z + b.d * (0.5 - i))
       timberPost(post, 0, 0.742, 0, 0.182, 1.484, 14 + i * 3 + s)
       cyl(post, m.beam, 0, 0.082, 0, 0.23, 0.164, 0.218, 18)
       cyl(post, bolt, 0, 0.171, 0, 0.212, 0.039, 0.206, 20)
@@ -110,8 +110,11 @@ export function makeBridge(scene, game) {
   for (let i = 0; i < b.n; i++)
     boards.setColorAt(i, new T.Color().setScalar(0.76 + 0.237 * Math.abs(Math.sin(i * 4))))
   return () => {
-    root.visible = Math.hypot(game.p.z-b.z,game.p.x-b.x)<110
+    root.visible = Math.hypot(game.p.z - b.z, game.p.x - b.x) < 110
     if (!root.visible) return
+    const idle = Math.abs(game.p.x - b.x) >= 48 || Math.abs(game.p.z - b.z) >= 48
+    if (idle && root.userData.idle) return
+    root.userData.idle = idle
     for (const step of ropes) step()
     for (let i = 0; i < b.n; i++) {
       const a = b.points[i],
