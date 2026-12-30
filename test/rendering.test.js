@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Bone, Skeleton, SkinnedMesh } from 'three'
+import { Bone, Skeleton, SkinnedMesh, Mesh, Vector3, Raycaster } from 'three'
 import { syncSkin } from '../src/stance.js'
 import { roadbed } from '../src/roadbed.js'
-import { asphalt, pits, pitRadius } from '../src/layout.js'
+import { coverGeometry } from '../src/covers.js'
+import { asphalt, pits, pitRadius, within, ballastY, elevation, viaduct } from '../src/layout.js'
 import { Game } from '../src/drive.js'
 
 test('a cached shadow cannot leave the skin behind the moving helmet', () => {
@@ -100,5 +101,46 @@ test('both depressions are drivable along their street without launching the car
       lowest = Math.min(lowest, g.p.y)
     }
     assert.ok(lowest < -0.13 && g.p.y > -0.02)
+  }
+})
+
+test('the six cast lids line up with tyre contact, clear the tarmac and have no overlapping props', () => {
+  const { city } = new Game()
+  const road = new Mesh(roadbed())
+  const covers = city.props.filter((o) => o.kind === 'cover')
+  assert.equal(covers.length, 6)
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
+  for (const r of covers) {
+    assert.equal(r.radius, 0.43)
+    assert.equal(r.w, 2 * r.radius)
+    assert.equal(r.d, 2 * r.radius)
+    assert.ok(!city.solids.some((s) => s !== r && within(s, r.x, r.z, r.radius)))
+    const lid = new Mesh(coverGeometry(r.radius, r.top - r.base))
+    lid.position.set(r.x, r.base, r.z)
+    lid.updateMatrixWorld()
+    for (let i = 0; i < 8; i++) {
+      const a = (2 * Math.PI * i) / 8
+      for (const fraction of [0.4, 0.91, 0.967]) {
+        ray.ray.origin.set(
+          r.x + r.radius * fraction * Math.cos(a),
+          1,
+          r.z + r.radius * fraction * Math.sin(a),
+        )
+        const surface = ray.intersectObject(lid)[0].point.y
+        const tar = ray.intersectObject(road)[0].point.y
+        assert.ok(surface - tar > 0.002 && surface - tar < 0.025)
+        if (fraction < 0.8) assert.ok(Math.abs(surface - r.top) < 1e-6)
+      }
+    }
+  }
+})
+
+test('each siding stays level from the west end of the yard to the city skyline', () => {
+  for (let k = 0; k < 23; k++) {
+    const z = 187 + k * 11.65
+    const datum = ballastY(viaduct(z)) + elevation(viaduct(z), z)
+    for (const x of [-388.5, -338, 0, 134, 166.5]) {
+      assert.ok(Math.abs(ballastY(x) + elevation(x, z) - datum) < 1e-6)
+    }
   }
 })

@@ -12,6 +12,8 @@ const city = [
   'tail-glass',
   'fan',
   'carton',
+  'casting',
+  'casting-hrm',
   'frontage',
   'rooms0',
   'rooms1',
@@ -103,6 +105,17 @@ export async function prepareMaterials(id) {
       aoMapIntensity: 0.85,
     })
   }
+  // The six manhole covers share one casting and one packed data map.
+  const iron = finish['casting-hrm'].map
+  iron.colorSpace = T.NoColorSpace
+  finish.cover = new T.MeshStandardMaterial({
+    map: finish.casting.map,
+    bumpMap: iron,
+    bumpScale: 0.007,
+    roughnessMap: iron,
+    metalnessMap: iron,
+    metalness: 1,
+  })
   finish.beam = new T.MeshStandardMaterial({
     map: finish.zinc.map,
     color: '#4b5160',

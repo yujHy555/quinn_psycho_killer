@@ -2,7 +2,6 @@ import * as T from 'three'
 import { group, box, stick, cyl, mesh, tex, V, bake } from './art.js'
 import { finish as m } from './materials.js'
 import { deckY, viaduct } from './layout.js'
-import { hillY } from './hill.js'
 import { bridgeLights } from './descent.js'
 import { clamp } from './sim.js'
 
@@ -121,9 +120,8 @@ export function bunting(scene, game) {
     [-122, -37, false],
     [0, 49, false],
     [-67, 90, true],
-    [-122, -282, false],
   ]) {
-    const y = z < -100 ? hillY(z) : 0.15
+    const y = 0.15
     const g = group(scene, x, y, z)
     if (across) g.rotation.y = Math.PI * 0.5
     const pos = [],

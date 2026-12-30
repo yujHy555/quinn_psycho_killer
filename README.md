@@ -4,6 +4,8 @@ Drive Quinn's shopping trolley through Braamfontein, collect golden fish, jump t
 
 ## Things to try
 
+- Choose **Esc → Skate park** and drive onto the halfpipe. Pump with W or RT, carve with the steering controls and tap Space or A at takeoff for a flip. Press E or Y to queue an exit. See the [5.2 playtest guide](docs/checkpoint-5.md) for the new skyline, manhole covers and other routes.
+
 - Try **Esc → Taxi roof** to land on a moving minibus. For paws instead of wheels, press **E** first. Jump off with **Space**. You can also jump onto a passing taxi directly from street level.
 - Use **Esc → Park** for the jacarandas, mown lawns and four opposing jumps. At the fountain, choose **Controls & settings → Clock** to try the night lighting. Listen as you drive away.
 - Use **Esc → Downhill** for the Bertha Descent, a game-designed S-bend dropping about 14 m on the approach to the rail yard. Follow the fish to the bridge.

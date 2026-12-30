@@ -57,10 +57,9 @@ function atmosphere(scene, sky, moon, game) {
   void main(){
    vec3 v=normalize(ray);
 
-   float y=asin(v.y)*1.77+.47;
-   vec3 bg=skylineAt(image,v,clamp(y,.002,.999));
-   bg=mix(bg,vec3(.105,.304,.587),smoothstep(.78,1.,y));
-   bg=mix(vec3(.38,.32,.35),bg,smoothstep(.02,.19,y));
+   float h=asin(clamp(v.y,-1.,1.));
+   vec3 bg=skylineAt(image,v,h,1.);
+   bg=mix(vec3(.38,.32,.35),bg,smoothstep(-.236,-.103,h));
    float a=length(v-dir);
    vec3 dayColor=bg*vec3(1.,.89,.84)+vec3(1.1,.72,.21)*(.052/(.043+a)*heat+1.1*exp(-a*20.)+2.3*(1.-smoothstep(.021,.024,a)));
    vec3 nightColor=bg*vec3(.041,.082,.22)+vec3(.013,.028,.072);
@@ -207,13 +206,14 @@ export class View {
   async init(progress = async () => {}) {
     let loader = new T.TextureLoader()
     const [sky, moon, hdri, galleryCube] = await Promise.all([
-      loader.loadAsync(asset('/art/city.webp')),
+      loader.loadAsync(asset('/art/horizon.webp')),
       loader.loadAsync(asset('/art/moon.webp')),
       new HDRLoader().loadAsync(asset('/art/amber.hdr')),
       prepareGallery(),
       prepareMaterials(),
       preload(),
     ])
+    sky.wrapS = T.RepeatWrapping
     sky.colorSpace = moon.colorSpace = T.SRGBColorSpace
     const game = this.game,
       world = this.scene,

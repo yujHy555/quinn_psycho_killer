@@ -258,12 +258,15 @@ export function hillWalls(game, r) {
 // Unroll the ramp into a strip. "s" is distance north along the plywood,
 // x is across it, and yaw is a heading in that tangent plane. This keeps
 // the tyres aligned to the wood even when carving across a steep wall.
-const gravity = 18
+// Scale speed and gravity together so a faster run keeps the same jump
+// height and wall loads. Input buffers and the rest of the city use real time.
+const rideRate = 1.12
+const gravity = 18 * rideRate ** 2
 const edge = pipe.w / 2
 const pitchAt = (s) => Math.sign(s) * clamp((Math.abs(s) - pipe.flat) / pipe.r, 0, Math.PI / 2)
 const forward = (dir) => (dir > 0 ? 0 : Math.PI)
 const heightAt = (a) => pipe.r * (1 - Math.cos(a))
-const wallSpeed = (pace, h) => Math.sqrt(Math.max(0, pace * pace - 2 * gravity * h))
+const wallSpeed = (pace, h) => Math.sqrt(Math.max(0, (pace * rideRate) ** 2 - 2 * gravity * h))
 
 export function atMouth(p) {
   return (
@@ -299,9 +302,10 @@ function enter(p, i) {
       pipe.r * Math.asin(Math.max(0, Math.abs(dz) - pipe.flat) / pipe.r))
   p.entryYaw = p.speed > 0.4 ? Math.atan2(p.vx, -p.vz) : p.yaw
   p.entryTime = 0
-  p.entryPace = clamp(p.speed, 4, 23)
-  p.pace = clamp(p.speed, 18.1, 23)
-  p.entryDuration = clamp(0.26 + 0.37 * Math.abs(angle(forward(dir) - p.entryYaw)), 0.26, 0.94)
+  p.entryPace = clamp(p.speed, 4, 23 * rideRate)
+  p.pace = clamp(p.speed / rideRate, 18.1, 23)
+  p.entryDuration =
+    clamp(0.26 + 0.37 * Math.abs(angle(forward(dir) - p.entryYaw)), 0.26, 0.94) / rideRate
   p.exitSide =
     p.flight =
     p.flips =
@@ -342,7 +346,8 @@ function rideOut(game, dt) {
   const p = game.p
   p.exiting = true
   const target = Math.atan2(p.exitSide * 4, -p.s)
-  const delta = clamp(angle(target - p.yaw), -6.4 * dt, 6.4 * dt)
+  const maxTurn = 6.4 * rideRate * dt
+  const delta = clamp(angle(target - p.yaw), -maxTurn, maxTurn)
   p.yaw += delta
   p.turn = damp(p.turn, delta / dt, 18, dt)
   p.bank = damp(p.bank, -p.turn * 0.01, 13, dt)
@@ -394,11 +399,13 @@ function air(game, i, dt) {
   p.run = dir * p.vy
   if (p.flipBuffer > 0 && p.flipStart === null && p.duration - t > 0.34) {
     p.flipStart = t
+    // Finish early so the rider can spot the landing. Preserve the minimum
+    // rotation time for a late tap, even on the shortest accepted air.
+    p.flipDuration = clamp((p.duration - t) * 0.56, 0.28, 0.62)
     p.flipBuffer = 0
     game.send('flip')
   }
-  if (p.flipStart !== null)
-    p.spin = TAU * smooth((t - p.flipStart) / (p.duration - p.flipStart - 0.06))
+  if (p.flipStart !== null) p.spin = TAU * smooth((t - p.flipStart) / p.flipDuration)
   if (t < p.duration) return
   if (p.flipStart !== null) {
     p.flips++
@@ -423,7 +430,7 @@ function carve(game, i, dt) {
   // low in the transition. A speed check sets up a shorter, grounded turn.
   const traction = 1 - smooth((h - 0.3) / 3.2)
   const target = 20.3 + 4.1 * Math.max(0, -i.z) - 9.3 * Math.max(0, i.z)
-  if (!p.kick) p.pace += dt * traction * clamp((target - p.pace) * 1.36, -12, 5.3)
+  if (!p.kick) p.pace += dt * rideRate * traction * clamp((target - p.pace) * 1.36, -12, 5.3)
   const speed = wallSpeed(p.pace, h)
   p.speed = p.drive = mix(p.entryPace, speed, entry)
   const gap = edge - Math.abs(p.x - pipe.x)
@@ -439,7 +446,7 @@ function carve(game, i, dt) {
 
   // Low runs carve a U on the wood. Start with enough speed to roll
   // through the turn, biasing the manoeuvre away from the open edges.
-  if (!p.kick && entry === 1 && p.travel * a > 0 && p.pace < 18.96 && speed < 10.4) {
+  if (!p.kick && entry === 1 && p.travel * a > 0 && p.pace < 18.96 && speed < 10.4 * rideRate) {
     const side =
       gap < 4.25 ? -nearSide : Math.abs(p.steer) > 0.21 ? Math.sign(p.steer) * p.travel : -p.camSide
     const sense = side * p.travel
@@ -448,7 +455,7 @@ function carve(game, i, dt) {
   }
   if (p.kick) {
     const k = p.kick
-    k.t = Math.min(1, k.t + dt / 0.52)
+    k.t = Math.min(1, k.t + (dt * rideRate) / 0.52)
     p.yaw = mix(k.from, k.to, smooth(k.t))
     if (k.t >= 1) {
       p.kick = null

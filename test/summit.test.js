@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/drive.js'
-import { STEP, angle, clamp } from '../src/sim.js'
+import { STEP, TAU, angle, clamp } from '../src/sim.js'
 import { grade, asphalt, shopfronts } from '../src/layout.js'
 import { traffic } from '../src/traffic.js'
 import { hillX, hillY, lip, pipe, summit, rampY, empire } from '../src/hill.js'
@@ -220,6 +220,61 @@ test('Quinn and the cart face down each wall after normal airs, flips and lower 
   }
   assert.ok(turns >= 2)
   assert.equal(drops, 3)
+})
+
+test('pumped runs keep their height and finish a quick flip before each landing', () => {
+  const g = new Game()
+  g.visit('skate')
+  const p = g.p
+  let start,
+    complete,
+    previousLaunch,
+    peak = 0
+  for (let n = 0; n < 1800 && (p.flips ?? 0) < 4; n++) {
+    const airborne = !!p.flight
+    const flip = p.flight > 0.08 && p.flipStart === null
+    g.step({ z: -1, jump: flip })
+    if (p.flight && !airborne) {
+      if (previousLaunch) assert.ok((n - previousLaunch) * STEP < 3.4)
+      previousLaunch = n
+      complete = undefined
+      peak = 0
+    }
+    if (flip) start = n
+    if (p.flight) {
+      peak = Math.max(peak, p.y - summit - pipe.r)
+      if (p.spin === TAU) complete ??= n
+    } else if (airborne) {
+      const spinTime = (complete - start) * STEP
+      assert.ok(spinTime >= 0.6 && spinTime <= 0.64)
+      assert.ok((n - complete) * STEP > 0.55)
+      if (p.flips === 4) assert.ok(peak > 7.4 && peak < 7.6)
+    }
+  }
+  assert.equal(p.flips, 4)
+})
+
+test('a late flip stays smooth and the landing cutoff rejects last-instant taps', () => {
+  const g = new Game()
+  g.visit('skate')
+  const p = g.p
+  for (const remaining of [0.36, 0.3]) {
+    for (let n = 0; n < 480 && (!p.flight || p.duration - p.flight > remaining); n++)
+      g.step({ z: -1 })
+    assert.ok(p.flight)
+    g.step({ z: -1, jump: true })
+    const accepted = remaining > 0.34
+    assert.equal(p.flipStart !== null, accepted)
+    let spin = 0
+    for (let n = 0; n < 60 && p.flight; n++) {
+      assert.ok(p.spin >= spin && p.spin - spin < 0.29)
+      spin = p.spin
+      g.step({ z: -1 })
+    }
+    assert.equal(spin, accepted ? TAU : 0)
+    assert.equal(p.flips, 1)
+    assert.equal(p.spin, 0)
+  }
 })
 
 test('steering on the wood changes lanes relative to the rider and does not break a guided landing', () => {

@@ -5,6 +5,7 @@ import { windowDisplay, fascia, shopMaterials, shopLights } from './shops.js'
 import { perimeter } from './frontage.js'
 import { shopfronts } from './layout.js'
 import { lanes } from './lanes.js'
+import { coverGeometry } from './covers.js'
 import { markers } from './reflectors.js'
 import { headlights } from './lighting.js'
 import { adMaterials, wallBoard } from './transit.js'
@@ -43,7 +44,7 @@ import {
 } from './art.js'
 import { finish as m, lampLens } from './materials.js'
 import { plank } from './timber.js'
-import { X, Z, columns, rows, asphalt, viaduct } from './layout.js'
+import { X, Z, columns, rows, asphalt, viaduct, ballastY, yardDrop } from './layout.js'
 import { roadbed } from './roadbed.js'
 import { makeBridge, cord } from './bridge.js'
 import { minibus } from './taxi.js'
@@ -493,8 +494,7 @@ function fixture(root, r) {
       break
     }
     case 'cover':
-      cyl(g, m.beam, 0, 0.028, 0, 0.37, 0.016, 0.37, 24)
-      for (let i = 1; i < 6; i++) ring(g, iron, 0, 0.044, 0, i * 0.058, 0.009, 24).rotation.x = 1.57
+      mesh(g, coverGeometry(r.radius, h), m.cover, 0, 0, 0).castShadow = false
       break
     default:
       rig(g, r)
@@ -556,14 +556,22 @@ function assets() {
 function horizon(root, lease) {
   const curb = group(root)
   perimeter(curb, lease)
-  // Keep the concrete cap below the deepest depression and the base at -26.41.
-  box(curb, m.kerb, 0, -13.38, 0, 308.98, 26.06, 226.99)
   batch(curb)
   const shoulder = m.road.clone()
   shoulder.color.set('#908276')
   shoulder.userData.meters = 8
-  const ground = box(root, shoulder, 0, -26.5, 128, 790, 0.25, 890)
-  ground.castShadow = false
+  // Terminate the approach at the ballast. The former oversize slab
+  // projected through the east end of the yard into the horizon.
+  const apron = new T.PlaneGeometry(333, 412, 8, 25).rotateX(-Math.PI / 2).translate(0, 0, -65)
+  const { position, uv } = apron.attributes
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      z = position.getZ(i)
+    position.setY(i, z === 141 ? ballastY(x) - yardDrop : -26.375)
+    uv.setXY(i, x / 8, z / 8)
+  }
+  apron.computeVertexNormals()
+  mesh(root, apron, shoulder, 0, 0, 0).castShadow = false
 
   // The panoramic skyline already covers the far field. Keep the
   // playable perimeter shopfronts, with a clear view over the rail yard.
@@ -581,7 +589,9 @@ export async function cityArt(scene, game, camera, progress) {
   const tar = m.road.clone()
   tar.vertexColors = true
   mesh(root, roadbed(tar.userData.meters), tar, 0, 0, 0).castShadow = false
-  animated.push(headlights([m.road, m.ivory, m.yellow, m.pavers, tar, m.square_cobblestone], game))
+  animated.push(
+    headlights([m.road, m.ivory, m.yellow, m.pavers, tar, m.square_cobblestone, m.cover], game),
+  )
   const lease = directory()
   await progress('Laying out the city blocks…')
   horizon(scene, lease)

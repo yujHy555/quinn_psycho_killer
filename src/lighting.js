@@ -1,38 +1,34 @@
-// The Hillbrow and Ponte silhouettes appear exactly once, just north of
-// east and slightly farther east from the centre of the district. The
-// background is painted, so these are approximate bearings, not parallax.
+// Inverse of scripts/skyline.mjs. Sky and reflections share the same
+// spherical bearings. Adjust the gradient across atan's wrap, otherwise
+// the mip selector sees a texture-wide jump at the western meridian.
 export const skylineUV = `
-vec3 skylineAt(sampler2D image,vec3 v,float y){
- float a=atan(v.z,v.x);
- float u=.605+.85*a;
- // Only the neutral outer strips can wrap into the remaining azimuths.
- if(u<0.)u=.291*(1.-abs(mod(-u/.81,2.)-1.));
- if(u>1.)u=1.-.256*(1.-abs(mod((u-1.)/.68,2.)-1.));
- vec3 col=texture2D(image,vec2(u,y)).rgb;
- return mix(col,texture2D(image,vec2(.04,y)).rgb,smoothstep(2.94,3.14,abs(a)));
+vec3 skylineAt(sampler2D image,vec3 v,float h,float spread){
+ float u=atan(v.z,v.x)*.15915494309+.5;
+ float y=(h+.245-.59*max(h-.35,0.))*(5120./(896.*6.28318530718));
+ vec2 uv=vec2(u,y),dx=dFdx(uv),dy=dFdy(uv);
+ dx.x-=round(dx.x);
+ dy.x-=round(dy.x);
+ return textureGrad(image,uv,dx*spread,dy*spread).rgb;
 }`
-export const panorama =
-  skylineUV +
-  `
+function reflectionSource(blur) {
+  return (
+    skylineUV +
+    `
 vec3 panorama(sampler2D skyline,vec3 v,vec3 haze){
-
  float h=asin(clamp(v.y,-1.,1.));
- float y=h*1.455+.439;
- vec3 texel=skylineAt(skyline,v,clamp(y,.002,.998));
- texel=mix(haze,texel,smoothstep(.005,.185,y));
- texel=mix(texel,vec3(.037,.204,.5),smoothstep(.81,.997,y));
- return texel;
+ vec3 texel=skylineAt(skyline,v,h,${(2 ** blur).toFixed(4)});
+ return mix(haze,texel,smoothstep(-.236,-.103,h));
 }`
+  )
+}
+export const panorama = reflectionSource(0)
 // Glossy dielectric and nickel highlights sample the same panorama as the
 // camera. Mip bias provides rough reflections with no secondary scene pass.
 export function reflectSky(mat, map, strength, blur = 0, glass = false) {
   mat.onBeforeCompile = (s) => {
     s.uniforms.cityMap = { value: map }
     s.fragmentShader =
-      'uniform sampler2D cityMap;\n' +
-      panorama.replace('vec2(u,y))', 'vec2(u,y),' + blur.toFixed(1) + ')') +
-      '\n' +
-      s.fragmentShader
+      'uniform sampler2D cityMap;\n' + reflectionSource(blur) + '\n' + s.fragmentShader
     s.fragmentShader = s.fragmentShader.replace(
       '#include <opaque_fragment>',
       `

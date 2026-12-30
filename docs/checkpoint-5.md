@@ -1,6 +1,12 @@
-# Jozi 5.1 playtest
+# Jozi 5.2 playtest
 
 Start with **Drive**. The first launch selects High and Wide, and later changes in Controls & settings are saved on this device. Use **Esc** or the pause button to jump to the locations below.
+
+## Sky and streets
+
+Choose **Bridge** and orbit all the way around the cart with the mouse or right stick. Check west across the railway yard for a continuous line of clouds. Hillbrow and Ponte appear once in the east. At night the moon and bridge lights should still be visible.
+
+From the start, drive east along De Korte Street. The first stormwater cover is on the south side of the street, about 35 m from the start. Each of the six covers has an 86 cm outside diameter and a shallow metal lip. Try driving over one with lights on.
 
 ## Braam Gallery
 
@@ -30,7 +36,7 @@ Choose **Pause → Skate park** and drive straight onto the flat. Both open ends
 | Flip | Space | A | Flip |
 | Queue or cancel an exit | E | Y | Exit |
 
-Tap flip just before takeoff or early in the air. To ride out directly, steer through either edge on the flat. If you queue an exit on a wall, the cart completes the descent before leaving the wood. Nitro on the street remains Shift or RB with throttle.
+Tap flip just before takeoff or early in the air. At full pump, a flip takes about 0.63 seconds and finishes before the cart turns back down the wall. Late taps shorten the spin until the last 0.34 seconds, when the landing takes priority. To ride out directly, steer through either edge on the flat. If you queue an exit on a wall, the cart completes the descent before leaving the wood. Nitro on the street remains Shift or RB with throttle.
 
 Check the two-sided skate park direction sign from across the road. Drive over the crest past Wits and compare the new tree line all the way down to the Empire Road sign.
 

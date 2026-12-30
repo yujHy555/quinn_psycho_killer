@@ -2,7 +2,7 @@ import * as T from 'three'
 import { group, box, stick, V, bake, cyl, tex, rng, mesh } from './art.js'
 import { coachShell } from './coach.js'
 import { approach } from './descent.js'
-import { viaduct, deckY, yardDrop } from './layout.js'
+import { viaduct, deckY, yardDrop, slopeX, railOffset, ballastY } from './layout.js'
 import { finish as m } from './materials.js'
 export function mandela(scene, game, visible, dashes) {
   const all = group(scene)
@@ -100,11 +100,18 @@ export function mandela(scene, game, visible, dashes) {
       }),
   )
   const yard = group(all, 0, -yardDrop, 0),
-    track = group(yard)
+    track = group(yard),
+    rails = group(track)
+  // The rail yard is level across the tracks. Applying the 4.7% street
+  // grade all the way to the east boundary would bury the skyline.
+  const level = new T.Matrix4().makeShear(-slopeX, 0, 0, 0, 0, 0)
+  level.setPosition(0, railOffset(0), 0)
+  rails.matrixAutoUpdate = false
+  rails.matrix.copy(level)
   const gravel = m.road.clone()
   gravel.color.set('#938678')
   gravel.userData.meters = 3.25
-  box(track, gravel, -111, -14.31, 317, 555, 0.64, 352)
+  box(rails, gravel, -111, -14.31, 317, 555, 0.64, 352)
   // Keep the zinc and the nine pressed vents, without hundreds of
   // tiny boxes per coach. Depth, seams and contact shadows are baked once.
   const shell = coachShell()
@@ -163,13 +170,13 @@ export function mandela(scene, game, visible, dashes) {
   const bedGeo = new T.PlaneGeometry(470.8, 3.96).rotateX(-Math.PI / 2)
   for (let i = 0; i < 23; i++) {
     const z = 187 + i * 11.65
-    mesh(track, bedGeo, sleepers, -102, -13.81, z)
+    mesh(rails, bedGeo, sleepers, -102, -13.81, z)
     for (let side of [-1, 1])
-      box(track, m.aluminium, -102, -13.75, z + 0.76 * side, 472, 0.15, 0.096)
+      box(rails, m.aluminium, -102, -13.75, z + 0.76 * side, 472, 0.15, 0.096)
     if (i % 4 === 3) {
-      box(track, m.kerb, -117, -13.39, z + 3.52, 222, 0.87, 3.27)
-      for (let k = -3; k < 4; k++) cyl(track, m.pole, -100 + 25 * k, -9.73, z + 3.73, 0.109, 7.59)
-      box(track, m.iron, -100, -5.94, z + 3.73, 150, 0.04, 0.047)
+      box(rails, m.kerb, -117, -13.39, z + 3.52, 222, 0.87, 3.27)
+      for (let k = -3; k < 4; k++) cyl(rails, m.pole, -100 + 25 * k, -9.73, z + 3.73, 0.109, 7.59)
+      box(rails, m.iron, -100, -5.94, z + 3.73, 150, 0.04, 0.047)
     }
     if (i % 5 === 3) continue
     for (let j = -6; j <= 6; j++) {
@@ -179,7 +186,9 @@ export function mandela(scene, game, visible, dashes) {
   function fleetPart(geo, mat, list) {
     const draw = new T.InstancedMesh(geo, mat, list.length),
       pose = new T.Matrix4()
-    list.forEach(([x, y, z], k) => draw.setMatrixAt(k, pose.makeTranslation(x, y, z)))
+    list.forEach(([x, y, z], k) =>
+      draw.setMatrixAt(k, pose.makeTranslation(x, y, z).premultiply(level)),
+    )
     draw.name = 'Metro coaches'
     draw.userData.distance = 341
     yard.add(draw)
@@ -202,18 +211,19 @@ export function mandela(scene, game, visible, dashes) {
   ]) {
     const bent = group(track, viaduct(t), 0, t)
 
-    const foot = t < 141 ? -15.575 : -13.99
     const deck = deckY(t) + yardDrop - 0.75
     box(bent, m.kerb, 0, deck - 0.54, 0, 15.9, 1.08, 2.61).rotation.x = -Math.atan(
       (deckY(t + 1) - deckY(t - 1)) * 0.5,
     )
     const cap = deck - 1.08
-    for (const s of [-1, 1])
-      cyl(bent, m.kerb, s * 4.6, (cap + foot) / 2, 0, 1.13, cap - foot, 1.32, 8)
+    for (const s of [-1, 1]) {
+      const base = (t < 141 ? -15.575 : ballastY(viaduct(t) + s * 4.6)) - 0.09
+      cyl(bent, m.kerb, s * 4.6, (cap + base) / 2, 0, 1.13, cap - base, 1.32, 8)
+    }
   }
   const abutment = group(track, viaduct(468.34), 0, 468.34)
 
-  box(abutment, m.kerb, 0, -7.37, 0, 18, 13.24, 2.31)
+  box(abutment, m.kerb, 0, -8, 0, 18, 14.5, 2.31)
   bake(track, false)
   return () => {
     all.visible = game.p.z > -69

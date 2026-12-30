@@ -10,6 +10,7 @@ https://registry.opendata.aws/terrain-tiles/
 
 Poly Haven — CC0
 https://polyhaven.com/a/venice_sunset
+https://polyhaven.com/a/evening_road_01_puresky (Sergej Majboroda and Jarod Guest)
 https://polyhaven.com/a/bark_bluegum
 https://ambientcg.com/a/Grass005 — ambientCG, CC0
 https://polyhaven.com/a/square_cobblestone

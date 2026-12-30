@@ -84,7 +84,72 @@ const juta = [
   [4, 8, 3.3, 2.8],
 ]
 
+// Rail-facing street foundations. Map complete brick bays to each block
+// instead of stretching a pavement material down a 26 m high wall.
+function railMasonry() {
+  const map = tex(256, 512, (c, w, h) => {
+    for (let row = 0; row < 8; row++)
+      for (let col = 0; col < 4; col++) c.drawImage(m.brick.map.image, col * 64, row * 64, 64, 64)
+    c.fillStyle = '#38281f54'
+    c.fillRect(0, 0, w, h)
+    // Recessed brick arches and louvred ventilation grilles.
+    for (const x of [65, 191]) {
+      c.beginPath()
+      c.arc(x, 235, 50, Math.PI, 2 * Math.PI)
+      c.lineTo(x + 50, h)
+      c.lineTo(x - 50, h)
+      c.closePath()
+      c.lineWidth = 10
+      c.strokeStyle = '#604538'
+      c.stroke()
+      c.fillStyle = '#1e151295'
+      c.fill()
+      c.fillStyle = '#251f21'
+      c.fillRect(x - 36, 244, 72, 109)
+      c.fillStyle = '#645754'
+      for (let y = 248; y < 353; y += 9) c.fillRect(x - 33, y, 66, 3)
+    }
+    for (const x of [0, 126, 244]) {
+      c.fillStyle = '#31242488'
+      c.fillRect(x + 8, 0, 9, h)
+      c.fillStyle = '#66534b'
+      c.fillRect(x, 0, 12, h)
+      c.fillStyle = '#a68a71'
+      c.fillRect(x, 0, 3, h)
+    }
+    for (const y of [0, 152, 405]) {
+      c.fillStyle = '#332627a6'
+      c.fillRect(0, y + 11, w, 12)
+      c.fillStyle = '#846e5a'
+      c.fillRect(0, y, w, 11)
+      c.fillStyle = '#c0af9a'
+      c.fillRect(0, y, w, 4)
+    }
+    const shade = c.createLinearGradient(0, 0, 0, h)
+    shade.addColorStop(0, '#24101422')
+    shade.addColorStop(0.7, '#20151111')
+    shade.addColorStop(1, '#231813bd')
+    c.fillStyle = shade
+    c.fillRect(0, 0, w, h)
+  })
+  map.wrapS = T.RepeatWrapping
+  return new T.MeshLambertMaterial({ map })
+}
+function baseBlock(root, material, y, z, w, h, d) {
+  const block = new T.BoxGeometry(w, h, d)
+  const { uv } = block.attributes
+  for (let i = 0; i < uv.count; i++) {
+    const repeats = Math.max(1, Math.round((i < 8 ? d : w) / 13))
+    if (i >= 8 && i < 16) uv.setXY(i, 0.5, 0.998)
+    else uv.setX(i, uv.getX(i) * repeats)
+  }
+  mesh(root, block, material, 0, y, z)
+}
+
 export function perimeter(root, lease) {
+  const retaining = railMasonry()
+  // Keep the concrete cap below the deepest depression and the base at -26.41.
+  baseBlock(root, retaining, -13.38, 0, 308.98, 26.06, 226.99)
   const nameplate = marker()
   let number = 0
   for (const [blocks, axis, base, rot] of [
@@ -107,7 +172,9 @@ export function perimeter(root, lease) {
         h = podium + n * storey
       const facing = ['#743e2b', '#e8ddca', '#9c6448', '#cfc6b7', '#253640', '#dfceb3'][type]
       // The ground floor and pavement share a lip below the shop entrances.
-      box(b, m.kerb, 0, -13.11, (1 + setback) * 0.5, w, 26.52, 17 + setback)
+      if (blocks === juta)
+        baseBlock(b, retaining, -13.11, (1 + setback) * 0.5, w, 26.52, 17 + setback)
+      else box(b, m.kerb, 0, -13.11, (1 + setback) * 0.5, w, 26.52, 17 + setback)
       box(b, facing, 0, (podium + 0.15) / 2, 0, w, podium - 0.15, 16)
       upperFloors(b, w, type, n, number)
       box(b, m.tile, 0, h + 0.12, 0, w + 0.18, 0.24, 16.16)

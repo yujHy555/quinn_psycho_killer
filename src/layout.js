@@ -73,6 +73,9 @@ export function pitRadius(pit, x, z) {
 export const slopeX = 0.04738,
   slopeZ = -0.02862
 export const elevation = (x, z) => slopeX * x + slopeZ * z
+// Offset the local eastward incline so the tracks run level.
+export const railOffset = (x) => slopeX * (viaduct(316) - x)
+export const ballastY = (x) => -13.99 + railOffset(x)
 export const roughness = (x, z) =>
   Math.min(
     1,
@@ -404,9 +407,20 @@ export function district() {
       loose('cone', x + 12, z + 4.92, 0)
       loose('divider', x + 16, z + 4.85, 0)
       loose('tyre', x + 14, z + 4.78, 0)
-      prop('cover', x - 8, z + (i === 2 && seg === 1 ? -3 : 3), 0.74, 0.74, -0.01, 0.017, 'metal', {
-        radius: 0.37,
-      })
+      const radius = 0.43
+      prop(
+        'cover',
+        x - 8,
+        z + (i === 2 && seg === 1 ? -3 : 3),
+        2 * radius,
+        2 * radius,
+        -0.01,
+        0.017,
+        'metal',
+        {
+          radius,
+        },
+      )
       if (i !== 1 || seg !== 0) for (let k of [-37, -16, 18, 34]) fish(x + k, z + (seg ? 2 : -2))
       for (let k of [-24, 0, 25]) fish(X[i] + (seg ? 2 : -2), (Z[seg] + Z[seg + 1]) / 2 + k)
     }
