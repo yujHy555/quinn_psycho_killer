@@ -467,7 +467,7 @@ export function trolley(scene, game) {
       contact.quaternion.setFromUnitVectors(upAxis, normal)
       contact.rotateY(-yaw)
       const fade = Math.max(0, 1 - gap / 2.1)
-      soft.material.opacity = 0.58 * fade * fade
+      soft.material.opacity = (game.quality === 'High' ? 0.27 : 0.58) * fade * fade
       soft.scale.set(1.78 + gap * 0.4, 2.49 + gap * 0.5, 1)
       wheelsContact.visible = gap < 0.047
       wash.material.opacity = 0.84 * fade * fade

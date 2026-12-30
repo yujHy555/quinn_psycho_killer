@@ -150,8 +150,24 @@ export function neighbourhood(city) {
   }
   for (const b of city.blocks)
     for (let s of [-1, 1])
-      for (let j of [-26, -13, 1, 14, 26]) {
+      for (let j of [-26, -13, 2.8, 14, 26]) {
         if (b.park && Math.abs(j) < 5) continue
         tree(b.x + s * (b.w * 0.5 - 0.98), b.z + j, 0.8 + rand() * 0.45, rand() > 0.5)
       }
+
+  for (const b of city.blocks) {
+    b.wells = []
+    for (const t of city.solids) {
+      if (!['tree', 'trunk'].includes(t.kind) || t.base !== b.top) continue
+      const dx = b.w / 2 - Math.abs(t.x - b.x),
+        dz = b.d / 2 - Math.abs(t.z - b.z)
+      if (dx < 0 || dz < 0) continue
+      b.wells.push({
+        x: t.x,
+        z: t.z,
+        w: 2 * Math.min(dx - 0.14, dx < dz ? 0.76 : 0.95),
+        d: 2 * Math.min(dz - 0.14, dz < dx ? 0.76 : 0.95),
+      })
+    }
+  }
 }

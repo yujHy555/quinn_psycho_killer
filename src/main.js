@@ -40,11 +40,14 @@ const settings = {
   volume: 50,
   ambience: 75,
   lights: 'Auto',
-  quality: 'Balanced',
+  quality: 'High',
   steering: 'Sport',
-  zoom: 1,
+  zoom: 2,
   ...load('settings'),
 }
+// Upgrade old defaults once. Subsequent explicit choices remain sticky.
+if (!settings.summitDefaults)
+  Object.assign(settings, { quality: 'High', zoom: 2, summitDefaults: true })
 let page = 'loading',
   view,
   dirty = true,
@@ -714,11 +717,29 @@ async function boot() {
   hud.hidden = tools.hidden = panel.hidden = true
   view = new View($('#world'), settings, game)
   window.addEventListener('resize', () => view.resize())
-  sound.prepare()
-  await view.init()
+  const audio = sound.prepare()
+  let stamp = 0,
+    stage = 0
+  const progress = async (text) => {
+    if (text) {
+      $('#loader small').textContent = text
+      $('#loader').style.setProperty('--stage', Math.min(1, ++stage / 13))
+    } else if (performance.now() - stamp < 24) return
+    stamp = performance.now()
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+  }
+  await view.init(progress)
   applySettings()
-  $('#loader small').textContent = 'Preparing the first view…'
+  await progress('Warming up lighting and shaders…')
   await view.draw(STEP, 1, true)
+  await progress('Checking the starting line…')
+  view.draw(STEP)
+  // Finish the actual display-size draw and any pending audio decodes
+  // before enabling Drive. An unavailable audio file must never block play.
+  await Promise.all([
+    view.waitForGPU(),
+    Promise.race([audio, new Promise((r) => setTimeout(r, 1300))]),
+  ])
   open('title')
   $('#loader').hidden = true
   requestAnimationFrame(loop)

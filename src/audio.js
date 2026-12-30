@@ -30,15 +30,15 @@ export class AudioEngine {
       'water',
       'dogs',
     ]
-    const next = () => {
-      const key = names.shift()
-      if (!key || this.ctx) return
+    const tasks=[]
+    for(const key of names){
+      if (this.ctx) break
       const task = this.decode(key, decoder)
       this.buffers.set(key, task)
       task.catch(() => this.buffers.delete(key))
-      setTimeout(next, 12)
+      tasks.push(task)
     }
-    next()
+    return Promise.allSettled(tasks)
   }
   decode(key, ctx) {
     const ext = key === 'meow' ? '.wav' : '.mp3'

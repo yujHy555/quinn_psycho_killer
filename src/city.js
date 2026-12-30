@@ -563,7 +563,7 @@ function horizon(root, lease) {
   // The panoramic skyline already covers the far field. Keep the
   // playable perimeter shopfronts, with a clear view over the rail yard.
 }
-export function cityArt(scene, game, camera) {
+export async function cityArt(scene, game, camera, progress) {
   const city = game.city,
     root = group(scene),
     animated = []
@@ -578,26 +578,33 @@ export function cityArt(scene, game, camera) {
   mesh(root, roadbed(tar.userData.meters), tar, 0, 0, 0).castShadow = false
   animated.push(headlights([m.road, m.ivory, m.yellow, m.pavers, tar, m.square_cobblestone], game))
   const lease = directory()
+  await progress('Laying out the city blocks…')
   horizon(scene, lease)
+  await progress('Opening the bridge…')
   const dashes = lanes(city)
   const studs = markers(scene, dashes, visible)
   animated.push(mandela(scene, game, visible, dashes), () => studs(game.clock))
   const streets = group(root)
   roads(streets, city, dashes)
   batch(streets)
+  await progress('Building the shopfronts…')
   for (let b of city.blocks) {
+    await progress()
     const g = group(root)
     for (let a of city.buildings)
       if (Math.abs(b.x - a.x) < b.w / 2 && Math.abs(b.z - a.z) < b.d / 2) house(g, a, lease)
     if (g.children.length) batch(g, visible)
   }
+  await progress('Adding street lights…')
   for (let sector of [-1, 1]) {
     let g = group(root)
     for (let r of city.props)
       if (r.kind !== 'barrier' && (r.x < 0 ? -1 : 1) === sector) fixture(g, r)
     batch(g, visible)
   }
+  await progress('Fitting roadside barriers…')
   for (const r of city.props.filter((a) => a.kind === 'barrier')) {
+    await progress()
     const edge = group(root),
       len = Math.max(r.w, r.d)
     edge.position.set(r.x, r.base, r.z)
@@ -645,6 +652,7 @@ export function cityArt(scene, game, camera) {
         },
       }),
     )
+  await progress('Checking the ramps…')
   const templates = {}
   for (let a of city.objects) {
     if (!templates[a.kind]) {
@@ -715,6 +723,7 @@ export function cityArt(scene, game, camera) {
       shade.rotation.y = -Math.atan2(v.z, v.x)
     })
   }
+  await progress('Planting the parks…')
   animated.push(
     garden(root, game, camera),
     urban(root, game),

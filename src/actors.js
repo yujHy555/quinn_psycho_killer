@@ -129,7 +129,7 @@ export async function player(root, game, sky) {
   rider.traverse((o) => {
     if (o.isMesh) o.receiveShadow = false
   })
-  let blob = shadow(root, 0, 0, 0, 1.62, 2.17)
+  let blob = shadow(root, 0, 0, 0, 1.08, 1.64)
   const stance = footing(game, g, model, blob)
   let current = '',
     lastLift = 0

@@ -74,7 +74,7 @@ export function urban(scene, game) {
       if (i !== 1) floor(g, mat, x, z, w, 3.38, 2.93, 0.185)
     } else if (t.kind === 'planter') {
       slab(g, x, 0.421, z, w, 0.493, d)
-      box(g, m.oak, x, 0.694, z, w - 0.19, 0.057, d - 0.18)
+
       for (let k of [-1, 1]) {
         box(g, m.plaster, x + (k * (w - 0.1)) / 2, 0.695, z, 0.1, 0.091, d)
         box(g, m.plaster, x, 0.695, z + (k * (d - 0.1)) / 2, w - 0.2, 0.091, 0.1)

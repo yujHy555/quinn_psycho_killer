@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { mesh, tex } from './art.js'
+import { box, mesh, tex } from './art.js'
 import { finish as m } from './materials.js'
 
 import { tenants } from './tenants.js'
@@ -78,9 +78,42 @@ function sheet(g, mat, n, cols, rows, x, y, z, w, h, crop = 1) {
 }
 export function windowDisplay(g, id, x, y, z, w, h) {
   const photo = tenants[id % tenants.length][1]
-  // Crop only the sides of narrow bays to keep circular products round.
-  const fraction = Math.max(0.65, Math.min(1, Math.round((20 * w) / h / 1.5) / 20))
-  sheet(g, m.shops[Math.floor(photo / 9)], photo % 9, 3, 3, x, y, z, w, h, fraction)
+  // Width of each 3:2 photo in metres, calibrated to the depicted goods.
+  // The bike fills 92% of its frame, one trainer spans about 28%.
+  const width = [
+    1.15, 1.24, 1.13, 1.53, 1.62, 2.72, 1.04, 2.53, 1.47, 1.98, 0.69, 0.56, 2.31, 1.42, 1.37, 1.89,
+    0.91, 0.54,
+  ][photo]
+  const rows = Math.max(1, Math.floor((h - 0.04) / (width / 1.5 + 0.045)))
+  const cols = Math.max(1, Math.floor(w / (width + 0.055)))
+  const pw = Math.min(width, w - 0.035),
+    ph = Math.min(width / 1.5, h - 0.035)
+  const finish = ['#493128', '#233031', '#372523'][id % 3]
+  box(g, finish, x, y, z - 0.013, w, h, 0.023)
+  for (let r = 0; r < rows; r++) {
+    const py = y + (r - (rows - 1) / 2) * (ph + 0.045)
+    for (let j = 0; j < cols; j++) {
+      const px = x + (j - (cols - 1) / 2) * (pw + 0.055)
+      sheet(
+        g,
+        m.shops[Math.floor(photo / 9)],
+        photo % 9,
+        3,
+        3,
+        px,
+        py,
+        z + 0.009,
+        pw,
+        ph,
+        pw / width,
+      )
+    }
+    box(g, '#a07951', x, py - ph / 2 - 0.015, z + 0.014, w, 0.029, 0.045)
+  }
+  for (let s of [-1, 1]) {
+    const edge = x + s * ((cols * pw + (cols - 1) * 0.055) / 2 + 0.012)
+    box(g, '#211e1d', edge, y, z + 0.014, 0.025, h, 0.04)
+  }
 }
 export function fascia(g, id, x, y, z, w, h) {
   sheet(g, m.fascia, id % tenants.length, 6, 6, x, y, z, Math.min(w, h * 8.45), h)

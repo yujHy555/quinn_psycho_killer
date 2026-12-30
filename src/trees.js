@@ -21,11 +21,11 @@ function foliageMap() {
   const map = tex(512, 256, (c) => {
     c.fillStyle = '#8c8b88'
     c.fillRect(0, 0, 512, 256)
-    for (let i = 0; i < 2700; i++) {
+    for (let i = 0; i < 3600; i++) {
       const x = rand() * 512,
         y = rand() * 256,
         theta = rand() * Math.PI * 2
-      const value = rand() * 75 + 137
+      const value = rand() * 121 + 112
       for (let j = 0; j < 8; j++) {
         const a = theta + j * 2.4,
           d = rand() * 15
@@ -34,11 +34,18 @@ function foliageMap() {
         const l = Math.min(255, Math.round(value + rand() * 62 - 19 + (y - v) * 1.2))
         c.fillStyle = 'rgb(' + l + ',' + l + ',' + l + ')'
         c.beginPath()
-        c.ellipse(u, v, rand() * 4 + 3, rand() * 2 + 1.4, a, 0, 6.283)
+        const rx = rand() * 3.4 + 2.6,
+          ry = rand() * 1.9 + 1
+        c.ellipse(u, v, rx, ry, a, 0, 6.283)
+        c.fill()
+        c.fillStyle = '#32272748'
+        c.beginPath()
+        c.ellipse(u, v, rx, ry, a, 0, Math.PI)
         c.fill()
       }
     }
   })
+  map.repeat.set(2.4, 2.4)
   map.wrapS = map.wrapT = T.RepeatWrapping
   return map
 }
@@ -189,11 +196,11 @@ export function trees(scene, game, shrubs, camera) {
     const palette = bloom ? petals : colors,
       tone = palette[Math.floor(rand() * palette.length)]
     const lean = V((rand() - 0.5) * 0.55, 2.67, (rand() - 0.5) * 0.37)
-    branch(trunk, V(0, -0.017, 0), lean, 0.203, 0.107, 17)
-    if (t.kind === 'tree') box(beds, '#453635', x, y + 0.012, z, 1.19 * s, 0.018, 1.19 * s)
+    branch(trunk, V(0, -0.075, 0), lean, 0.203, 0.107, 17)
+
     for (let j = 0; j < 6; j++) {
       const a = j * 2.39
-      branch(trunk, V(0, 0.36, 0), V(0.41 * Math.sin(a), 0.022, 0.41 * Math.cos(a)), 0.092, 0.021)
+      branch(trunk, V(0, 0.36, 0), V(0.41 * Math.sin(a), -0.042, 0.41 * Math.cos(a)), 0.092, 0.021)
     }
     const rot = rand() * 6.28,
       spread = (0.86 + 0.27 * rand()) * (bloom ? 1.15 : 1)
@@ -244,7 +251,50 @@ export function trees(scene, game, shrubs, camera) {
     }
     dabs.push([x, y + 0.018, z, s * 3.9, s * 3.9, 1, 0, -Math.PI / 2 - Math.atan(grade(z))])
   }
+  const soil = randStream(830)
+  const mulch = new T.MeshStandardMaterial({
+    roughness: 1,
+    map: tex(384, 384, (c) => {
+      c.fillStyle = '#483425'
+      c.fillRect(0, 0, 384, 384)
+      for (let i = 0; i < 7900; i++) {
+        c.save()
+        c.translate(soil() * 384, soil() * 384)
+        c.rotate(soil() * 6.28)
+        c.fillStyle = ['#986347', '#603b29', '#784e34', '#31231c', '#ad8157', '#2f2916'][i % 6]
+        c.fillRect(0, 0, 2 + soil() * 10, 2 + soil() * 3)
+        c.restore()
+      }
+      for (let i = 0; i < 35; i++) {
+        c.fillStyle = i % 2 ? '#d3a844' : '#7d8434'
+        c.beginPath()
+        c.ellipse(soil() * 384, soil() * 384, 9, 4, soil() * 6, 0, 6.29)
+        c.fill()
+      }
+      for (let j = 0; j < 4; j++) {
+        const shade = c.createLinearGradient(0, 0, 0, 52)
+        shade.addColorStop(0, '#170b08cf')
+        shade.addColorStop(1, '#170b0800')
+        c.fillStyle = shade
+        c.fillRect(0, 0, 384, 52)
+        c.translate(384, 0)
+        c.rotate(Math.PI / 2)
+      }
+    }),
+  })
+  for (const b of game.city.blocks)
+    for (const { x, z, w, d } of b.wells) {
+      box(beds, mulch, x, 0.086, z, w - 0.15, 0.08, d - 0.15)
+      for (let k of [-1, 1]) {
+        box(beds, m.kerb, x + (k * (w - 0.075)) / 2, 0.111, z, 0.075, 0.106, d)
+        box(beds, m.kerb, x, 0.111, z + (k * (d - 0.075)) / 2, w - 0.15, 0.106, 0.075)
+      }
+    }
+  for (const { x, z, w, d, kind } of game.city.solids)
+    if (kind === 'planter') box(beds, mulch, x, 0.698, z, w - 0.2, 0.064, d - 0.2)
   bake(beds, false)
+  for (const o of beds.children) o.receiveShadow = true
+  game.bushes = shrubs.map(([x, z]) => ({ x: x + square.x, z: z + square.z }))
   for (const [x, z] of shrubs) {
     const tone = colors[Math.floor(rand() * colors.length)]
     for (let i = 0; i < 5; i++) {
@@ -384,7 +434,8 @@ export function trees(scene, game, shrubs, camera) {
         sphere.center.set(a.x, a.y + elevation(a.x, a.z), a.z)
         sphere.radius = a.size * 1.52 + 1.52 + Math.sqrt(d) * 0.082
         const seen = clip.intersectsSphere(sphere)
-        if (seen || d < 900) emit(seen && d < (fast ? 210 : high ? 825 : 410) ? crowns : far, a)
+        if (seen || d < 900)
+          emit((a.bush || seen) && d < (fast ? 210 : high ? 825 : 410) ? crowns : far, a)
         if (!seen || !a.bush || fast) continue
         if (d < (high ? 128 : 70)) emit(near, a)
         else if (d < (high ? 640 : 364)) emit(middle, a)

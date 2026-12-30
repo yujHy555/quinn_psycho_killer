@@ -213,7 +213,24 @@ export function paving(root, b) {
       pts.push(new T.Vector2(x + r * Math.cos(angle), z + r * Math.sin(angle)))
     }
   }
-  const geo = new T.ShapeGeometry(new T.Shape(pts)).rotateX(-Math.PI / 2),
+  const outline = new T.Shape(pts)
+  for (const t of b.wells || []) {
+    const u = t.x - b.x,
+      v = b.z - t.z,
+      w = t.w / 2,
+      d = t.d / 2
+    outline.holes.push(
+      new T.Path(
+        [
+          [-w, d],
+          [w, d],
+          [w, -d],
+          [-w, -d],
+        ].map(([x, y]) => new T.Vector2(u + x, v + y)),
+      ),
+    )
+  }
+  const geo = new T.ShapeGeometry(outline).rotateX(-Math.PI / 2),
     p = geo.attributes.position
   for (let i = 0; i < p.count; i++) geo.attributes.uv.setXY(i, p.getX(i) / 3.24, p.getZ(i) / 3.24)
   mesh(root, geo, m.pavers, b.x, 0.15, b.z)

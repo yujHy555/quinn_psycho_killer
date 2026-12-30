@@ -107,80 +107,14 @@ export function textile(map, extra = {}) {
   })
 }
 
-// Each High-quality probe samples all six directions in the actual city.
-// Render one face at a time, then prefilter the completed HDR cube.
-// Keep sampling the previous cube until all faces of the next one are ready.
-export function reflections(view) {
-  const { scene, renderer, game, camera } = view
-  const targets = [0, 1].map(() => new T.WebGLCubeRenderTarget(64, { type: T.HalfFloatType }))
-  const cube = new T.CubeCamera(1.3, 420, targets[0])
-  scene.add(cube)
-  cube.coordinateSystem = renderer.coordinateSystem
-  cube.updateCoordinateSystem()
-  const last = new T.Vector3(999, 999, 999)
-  let interval = 0,
-    index = 0,
-    face = 0,
-    clock = 0,
-    lastTime = -10
-  const source = scene.environment
-  const polish = new Set()
-  view.foreground.traverse((o) => {
-    if (o.material?.userData?.polish) polish.add(o.material)
+// The prefiltered HDR environment handles roughness. Add city highlights
+// in the metal shader without six city redraws or in-flight PMREM rebuilds.
+import { reflectSky } from './lighting.js'
+export function reflections(view, sky) {
+  const seen = new Set()
+  view.foreground.traverse(({ material: m }) => {
+    if (!m?.userData.polish || seen.has(m)) return
+    seen.add(m)
+    reflectSky(m, sky, m.metalness > 0.95 ? 0.115 : 0.185, 2.4)
   })
-  function apply(map) {
-    for (const m of polish)
-      if (m.envMap !== map) {
-        m.envMap = map
-        m.envMapIntensity = 0.96
-        m.needsUpdate = true
-      }
-  }
-  return () => {
-    const high = view.settings.quality === 'High'
-    if (!high || view.autoScale < 0.82) {
-      last.set(999, 999, 999)
-      face = 0
-      apply(null)
-      return
-    }
-    if (++interval % (view.autoScale < 0.94 ? 9 : 5)) return
-    const p = game.p
-    if (!face) {
-      if (
-        game.time - lastTime < 2.1 ||
-        (last.distanceToSquared(p) < 144 && Math.abs(clock - game.clock) < 40)
-      )
-        return
-      last.copy(p)
-      clock = game.clock
-      cube.position.set(p.x, p.y + 1.42, p.z)
-      lastTime = game.time
-    }
-    const target = targets[index]
-    const previous = scene.environment,
-      update = renderer.shadowMap.autoUpdate
-    const background = scene.background
-    const old = renderer.getRenderTarget()
-    renderer.shadowMap.autoUpdate = false
-    scene.environment = source
-    scene.background = source
-    const dome = scene.children.find((o) => o.renderOrder === -100)
-    if (dome) dome.position.copy(cube.position)
-    view.foreground.visible = false
-    renderer.setRenderTarget(target, face)
-    view.renderStreet(cube.children[face])
-    renderer.setRenderTarget(old)
-    if (dome) dome.position.copy(camera.position)
-    scene.background = background
-    scene.environment = previous
-    view.foreground.visible = true
-    renderer.shadowMap.autoUpdate = update
-    if (++face === 6) {
-      target.texture.needsPMREMUpdate = true
-      apply(target.texture)
-      face = 0
-      index = 1 - index
-    }
-  }
 }

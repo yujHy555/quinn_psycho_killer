@@ -106,7 +106,12 @@ function atmosphere(scene, sky, moon, game) {
     const x = Math.round(p.x * 3) / 3,
       z = Math.round(p.z * 3) / 3
     if (refresh) {
-      const size = game.quality === 'High' ? 1792 : game.quality === 'Fast' ? 768 : 1280
+      const size = game.quality === 'High' ? 2048 : game.quality === 'Fast' ? 768 : 1280
+      const span = game.quality === 'High' ? 22 : 39
+      if (sun.shadow.camera.right !== span) {
+        Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span })
+        sun.shadow.camera.updateProjectionMatrix()
+      }
       if (sun.shadow.mapSize.x !== size) {
         sun.shadow.map?.dispose()
         sun.shadow.map = null
@@ -155,7 +160,7 @@ export class View {
     this.yaw = Math.PI / 2
     this.focus = V()
     this.pitch = 0.204
-    this.zoom = 1
+    this.zoom = 2
     this.since = 0
     this.first = true
     this.scale = 1
@@ -188,7 +193,7 @@ export class View {
       return
     this.renderer.setDrawingBufferSize(innerWidth, innerHeight, dpr)
   }
-  async init() {
+  async init(progress = async () => {}) {
     let loader = new T.TextureLoader()
     const [sky, moon, hdri] = await Promise.all([
       loader.loadAsync(asset('/art/city.webp')),
@@ -205,7 +210,9 @@ export class View {
     hdri.mapping = T.EquirectangularReflectionMapping
     world.environment = hdri
     this.sun = atmosphere(world, sky, moon, game)
-    this.city = cityArt(s, game, this.camera)
+    await progress('Building Braamfontein…')
+    this.city = await cityArt(s, game, this.camera, progress)
+    await progress('Fitting Quinn and the cart…')
     const rider = (this.foreground = group(s))
     this.fx = effects(rider, game)
     this.cat = await player(rider, game, sky)
@@ -265,8 +272,22 @@ export class View {
           copy.children[j].visible = frame.children[j].visible
       }
     })
-    this.probe = reflections(this)
+    reflections(this, sky)
     this.cat(0.016)
+    // Upload once, including signs and clothing away from the starting camera.
+    // Long batches yield so the progress indicator and browser stay responsive.
+    await progress('Uploading textures…')
+    const textures = new Set()
+    world.traverse((o) => {
+      if (!o.material) return
+      for (const m of Array.isArray(o.material) ? o.material : [o.material])
+        for (const value of Object.values(m))
+          if (value?.isTexture && value.image && !value.isRenderTargetTexture) textures.add(value)
+    })
+    for (const map of textures) {
+      this.renderer.initTexture(map)
+      await progress()
+    }
     // Construct the second rig only when the workshop is first opened.
     this.rotation = 0
     this.shop = () => {
@@ -339,7 +360,11 @@ export class View {
     const root = this.district
     root.matrix.set(1, 0, 0, 0, slopeX, 1, slopeZ, 0, 0, 0, 1, 0, 0, 0, 0, 1)
     root.matrixWorldNeedsUpdate = true
+    // r180 stamps shadow casters with the NEXT frame number. Reserve it
+    // so changed instance buffers (especially shrubs) always upload.
+    const pass = this.renderer.shadowMap.needsUpdate
     this.renderer.render(this.scene, cam)
+    if (pass) this.renderer.info.render.frame++
     root.matrix.identity()
     root.matrixWorldNeedsUpdate = true
   }
@@ -431,7 +456,10 @@ export class View {
     this.commitSize()
     renderer.shadowMap.needsUpdate = true
     this.renderStreet(this.camera)
-    const gl = renderer.getContext()
+    await this.waitForGPU()
+  }
+  async waitForGPU() {
+    const gl = this.renderer.getContext()
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
     if (!fence) return
     gl.flush()
@@ -497,7 +525,7 @@ export class View {
       g.p = current
       return this.warmFrame()
     }
-    if (g.time > 2.4) this.probe()
+
     shadow.needsUpdate = refresh
     this.renderStreet(this.camera)
     g.p = current

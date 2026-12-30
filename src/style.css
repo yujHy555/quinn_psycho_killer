@@ -1086,3 +1086,20 @@ td:first-child {
 @media(max-width:610px){
   #fps { top: calc(var(--top) + 38px); font-size: 10px }
 }
+
+#loader::after {
+  content: '';
+  width: min(68vw, 320px);
+  height: 5px;
+  margin: 1.25rem auto;
+  border-radius: 5px;
+  background: linear-gradient(90deg,#352334 40%,#aa562d 55%,#352334 70%);
+  background-size: 280% 100%;
+  transform-origin: left;
+  transform: scaleX(var(--stage, .055));
+  transition: transform .27s ease-out;
+  animation: preparing 1.2s linear infinite;
+}
+@keyframes preparing {
+  to {background-position: -155% center}
+}
