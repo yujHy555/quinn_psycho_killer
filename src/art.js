@@ -143,7 +143,7 @@ export function bake(root, shadows = true) {
       m = mesh(
         root,
         g,
-        key === 'flat' ? new T.MeshLambertMaterial({ vertexColors: true }) : key,
+        key === 'flat' ? new T.MeshStandardMaterial({ vertexColors: true,roughness:.73 }) : key,
         0,
         0,
         0,

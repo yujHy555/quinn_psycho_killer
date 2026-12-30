@@ -1,3 +1,4 @@
+import {yarns,metallic} from "./kit.js"
 import * as T from 'three'
 import { V, group, box, ball, cyl, ring, mesh, tex, repeat, basic, bake } from './art.js'
 import { reflectSky } from './lighting.js'
@@ -33,15 +34,17 @@ function wool(tail) {
       }
   })
   const map = tail ? yarn : repeat(yarn, 7, 0.57)
-  return new T.MeshStandardMaterial({
+  const cloth=new T.MeshPhysicalMaterial({sheen:.65,sheenColor:0xffd9bf,sheenRoughness:.75,
     map,
     bumpMap: map,
     bumpScale: 0.006,
     roughness: 0.88,
     side: T.DoubleSide,
   })
+  cloth.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+if(diffuse.r<.995||diffuse.b<.995)diffuseColor.rgb=texture2D(map,vMapUv).r*diffuse;`)};return cloth
 }
-export function timepiece(root, sky, radius) {
+export function timepiece(root, sky, radius,game) {
   const base = group(root),
     body = group(base)
   base.scale.setScalar(radius)
@@ -125,12 +128,12 @@ export function timepiece(root, sky, radius) {
     true,
   )
   ball(base, glass, 0, 0, 0.156, 0.803, 0.803, 0.178, 3)
-  return (t) => {
-    large.rotation.z = -0.79 - (t * TAU) / 60
-    small.rotation.z = 0.96 - (t * TAU) / 720
+  return (t) => {gold.color.set(metallic[game.profile.watch]);mat.color.set(["#ffffff","#e4deff","#ffc795","#7ae6c6"][game.profile.watch])
+    large.rotation.z = - (t * TAU) / 60
+    small.rotation.z = - (t * TAU) / 720
   }
 }
-export function regalia(neck, sky, game) {
+export function regalia(neck, sky, game,rider) {
   const collar = group(neck, 0, -0.151, 0),
     wrap = group(collar),
     fabric = wool(false)
@@ -160,10 +163,10 @@ export function regalia(neck, sky, game) {
   ball(wrap, fabric, 0.42, -0.04, 0.19, 0.165, 0.164, 0.202, 2)
   bake(wrap)
   const pin = group(collar, 0.426, -0.082, 0.175)
-  const watch = group(collar, 0, -0.143, -0.537)
+  const watch = group(collar, 0, -0.185, -0.552)
   watch.rotation.y = Math.PI
   watch.rotation.x = -0.354
-  const tick = timepiece(watch, sky, 0.241)
+  const tick = timepiece(watch, sky, 0.232,game)
   const n = 21,
     cols = 7,
     geometry = new T.PlaneGeometry(1, 1, cols - 1, n)
@@ -190,13 +193,21 @@ export function regalia(neck, sky, game) {
     lastYaw = 0
   return (dt) => {
     const { p, time } = game
-    tick(time * (p.tube ? 19 : 1))
+    watch.visible=!p.riding;tick(game.clock)
+    const scarf=game.profile.scarf;fabric.color.set(scarf?yarns[scarf]:"#ffffff");ribbon.material.color.copy(fabric.color)
     pin.getWorldQuaternion(rot).invert()
+    let toBasket,fromBasket
+    if(p.riding){
+     toBasket=rider.matrixWorld.clone().invert().multiply(ribbon.matrixWorld)
+     ribbon.updateWorldMatrix(true,false)
+     toBasket.multiplyMatrices(rider.matrixWorld.clone().invert(),ribbon.matrixWorld)
+     fromBasket=toBasket.clone().invert()
+    }
     up.copy(yAxis).applyQuaternion(rot)
     side.set(-Math.cos(p.yaw), 0, -Math.sin(p.yaw)).applyQuaternion(rot)
     back.set(-Math.sin(p.yaw), 0, Math.cos(p.yaw)).applyQuaternion(rot)
-    ribbon.scale.setScalar(p.riding ? 0.43 : 1)
-    const drive = clamp(p.tube ? 1 : p.speed / 8, 0, 1)
+    ribbon.scale.setScalar(p.riding ? 0.92 : .76)
+    const drive = clamp(p.speed / (p.riding ? 13 : 7),0,1.34)
     const turn = Math.sin(p.yaw - lastYaw)
     lastYaw = p.yaw
     // Integrate a short inextensible centreline with delayed inertia on
@@ -251,6 +262,13 @@ export function regalia(neck, sky, game) {
         a.copy(points[i]).addScaledVector(across, 0.182 * u * (0.72 + 0.28 * Math.min(1, 4 * f)))
         a.addScaledVector(normal, 0.027 * (u * u - 0.5) + 0.013 * Math.cos(u * 5 + time * 3 - f * 9))
         if (i === n) a.addScaledVector(dir, 0.025 * Math.sin(j * 17))
+        if(p.riding){
+         a.applyMatrix4(toBasket)
+         if(a.y<1.074){
+           a.x=clamp(a.x,-.213,.213);a.y=Math.max(.58,a.y);a.z=clamp(a.z,-.48,.30)
+         }
+         a.applyMatrix4(fromBasket)
+        }
         position.setXYZ(i * cols + j, a.x, a.y, a.z)
       }
     }

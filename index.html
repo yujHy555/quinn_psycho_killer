@@ -6,13 +6,12 @@
   <meta name="theme-color" content="#081935"/>
   <title>Quinn Psycho Killer</title>
   <link rel="icon" href="/paw.svg">
-  <link rel="preload" href="/art/menu.webp" as="image"/>
   <link rel="preload" href="/art/logo.webp" as="image"/>
 </head>
 <body>
  <main id="app">
   <canvas id="world"></canvas>
-  <div id="cover"><div class="art"></div><div id="embers"></div></div>
+  <div id="loader">BRAAMFONTEIN <small>Loading the streets…</small></div>
   <div id="hud" hidden>
    <div id="vignette"></div>
    <div id="stats">
@@ -23,7 +22,7 @@
    <div id="compass"><div id="bearing"></div><div id="waypoint"><div></div><label></label></div></div>
    <div id="map"><canvas width="320" height="320"></canvas><span>N</span></div>
    <div id="moves"></div>
-   <div id="boss"></div>
+   <div id="speed"></div>
    <div id="context"></div><div id="notice"></div>
    <div id="touch">
     <div id="stick"><div></div></div>
@@ -32,7 +31,6 @@
   </div>
   <section id="panel"></section>
   <aside id="tools"></aside>
-  <div id="flash"></div>
  </main>
  <script type="module" src="/src/main.js"></script>
 </body>

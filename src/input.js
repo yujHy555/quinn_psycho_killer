@@ -14,7 +14,7 @@ const codes = {
   ...axes,
   Enter: 'accept',
   Space: 'jump',
-  KeyE: 'use',
+  KeyB:'lights',KeyE: 'use',
   KeyF: 'attack',
   KeyM: 'meow',
   KeyC: 'sneak',
@@ -22,7 +22,7 @@ const codes = {
   ShiftRight: 'sprint',
   Escape: 'pause',
   KeyP: 'pause',
-  KeyQ: 'center',
+  KeyQ:"center", KeyV:"view",KeyG:"shop",Tab:"map",KeyR:"reset",KeyH:"meow",
   KeyJ: 'lookLeft',
   KeyL: 'lookRight',
   KeyI: 'lookUp',
@@ -34,12 +34,12 @@ const pad = [
   'attack',
   'use',
   'sneak',
-  'attack',
-  'sneak',
   'sprint',
+  'brake',
+  'accelerate',
   'back',
   'pause',
-  null,
+  "view",
   'center',
   'up',
   'down',
@@ -49,13 +49,19 @@ const pad = [
 const held = ['sprint', 'sneak', 'up', 'down', 'left', 'right']
 export const controls = [
   ['Move / steer', 'WASD or arrows', 'Left stick', 'Left thumbstick'],
+  ['Drive / brake', 'W / S','RT / LT','Stick ↑ / ↓'],
   ['Look around', 'Drag or I J K L', 'Right stick', 'Swipe the view'],
-  ['Jump', 'Space', 'A / Cross', 'Up arrow'],
-  ['Pounce', 'F', 'X / Square', 'Claws'],
-  ['Ride / exit / launch', 'E', 'Y / Triangle', 'Play symbol'],
-  ['Sprint / turbo', 'Shift', 'RT / R2', 'Bolt (toggle)'],
-  ['Sneak', 'C', 'LT / L2', 'Paw (toggle)'],
-  ['Meow', 'M', 'B / Circle', 'Cat'],
+  ['Jump ×2', 'Space', 'A / Cross', 'Up arrow'],
+  ['Drift / pounce', 'F', 'X / Square', 'Claws'],
+  ['Ride / exit', 'E', 'Y / Triangle', 'Play symbol'],
+  ['Nitro / sprint', 'Shift', 'RB / R1', 'Bolt (toggle)'],
+  ['Sneak', 'C', 'LB / L1', 'Paw (toggle)'],
+  ['Hooter / meow', 'M', 'B / Circle', 'Cat'],
+  ['Camera distance','V / scroll','Left stick press','Expand'],
+  ['Cart lights','B','Settings','Settings'],
+  ['Workshop','G','Pause menu','Pause menu'],
+  ['Map','Tab','Pause menu','Map icon'],
+  ['Respawn','R','Pause menu','Pause menu'],
   ['Pause', 'Esc / P', 'Start / Options', 'Pause icon'],
 ]
 export class Input {
@@ -63,7 +69,7 @@ export class Input {
     this.ui = listeners
     this.mode = matchMedia('(pointer:coarse)').matches ? 'Touch' : 'Keyboard'
     this.pressed = {}
-    this.keys = {}
+    this.keys = {};this.heldAttack=null;this.gas=0;this.brake=0
     this.prev = {}
     this.stick = [0, 0]
     this.pad = [0, 0]
@@ -85,12 +91,13 @@ export class Input {
       const action = codes[e.code]
       if (!action || e.metaKey || e.ctrlKey || e.altKey) return
       e.preventDefault()
-      if (e.repeat) return
+      if (e.repeat) {if(held.includes(action)&&this.ui.playing())this.keys[action]=true;return}
       this.modeChange('Keyboard')
       this.ui.wake()
       this.keys[action] = true
       this.press(action)
     })
+    window.addEventListener('blur',()=>{this.clear();if(this.ui.playing())this.ui.pause()})
     window.addEventListener('keyup', (e) => {
       delete this.keys[codes[e.code]]
     })
@@ -100,7 +107,7 @@ export class Input {
         e.pointerType === 'touch' ||
         (e.pointerType === 'mouse' && matchMedia('(pointer:coarse)').matches)
       this.modeChange(touch ? 'Touch' : 'Keyboard')
-      if (!this.ui.playing() || e.target.closest('#tools')) return
+      if (!this.ui.playing() || e.target.closest("#tools,#map")) return
       let a = e.target.closest('[data-action]')?.dataset.action
       if (a) {
         if (['sprint', 'sneak'].includes(a)) {
@@ -109,7 +116,7 @@ export class Input {
           this.pressed[other] = false
           el.querySelector('[data-action=' + other + ']').classList.remove('down')
           e.target.closest('button').classList.toggle('down', this.pressed[a])
-        } else this.press(a)
+        } else {this.press(a);if(a==="attack"){this.heldAttack=e.pointerId}}
         return
       }
       let joystick = touch && e.clientX < innerWidth * 0.43 && e.clientY > innerHeight * 0.4
@@ -132,7 +139,7 @@ export class Input {
         data.y = e.clientY
       }
     })
-    const end = (e) => {
+    const end = (e) => {if(this.heldAttack===e.pointerId)this.heldAttack=null
       let data = this.events[e.pointerId]
       if (data?.joystick) this.zero()
       delete this.events[e.pointerId]
@@ -146,7 +153,6 @@ export class Input {
   modeChange(mode) {
     if (mode !== this.mode) {
       this.mode = mode
-      this.clear()
       this.ui.mode(mode)
     }
   }
@@ -155,7 +161,7 @@ export class Input {
       y = e.clientY - d.y,
       r = document.querySelector('#stick').clientWidth * 0.37
     let scale = Math.max(r, Math.hypot(x, y), 1)
-    this.stick = [x / scale, y / scale]
+    this.stick = [x / scale, y / scale].map(v=>Math.sign(v)*Math.max(0,(Math.abs(v)-.07)/.93))
     document.querySelector('#stick div').style.transform =
       'translate(' + (x * r) / scale + 'px,' + (y * r) / scale + 'px)'
   }
@@ -164,7 +170,7 @@ export class Input {
     document.querySelector('#stick div').style.transform = 'none'
   }
   clear() {
-    this.keys = {}
+    this.keys = {};this.heldAttack=null;this.gas=0;this.brake=0
     this.events = {}
     this.pressed = {}
     this.pad = [0, 0]
@@ -180,20 +186,23 @@ export class Input {
   }
   poll(dt) {
     const g = Array.from(navigator.getGamepads?.() || []).find(Boolean)
+    this.gas=this.brake=0
     if (g) {
       let axis = (n) => {
         let v = g.axes[n] || 0
-        return Math.sign(v) * clamp((Math.abs(v) - 0.17) / 0.83, 0, 1)
+        return Math.sign(v) * clamp((Math.abs(v) - 0.12) / 0.88, 0, 1)
       }
       let x = axis(0),
         y = axis(1),
         rx = axis(2),
         ry = axis(3)
+      const pedal=n=>clamp(((g.buttons[n]?.value||0)-.035)/.882,0,1)
+      this.gas=pedal(7);this.brake=pedal(6)
       let down = {}
       g.buttons.forEach((b, i) => {
-        if (pad[i] && b.pressed) down[pad[i]] = true
+        if (pad[i] && b.pressed && (i!==6&&i!==7||b.value>.1)) down[pad[i]] = true
       })
-      if (Math.abs(x) + Math.abs(y) + Math.abs(rx) + Math.abs(ry) > 0.08 || Object.keys(down).length)
+      if (Math.abs(x) + Math.abs(y) + Math.abs(rx) + Math.abs(ry)+this.gas+this.brake > 0.08 || Object.keys(down).length)
         this.modeChange('Gamepad')
       if (!this.ui.playing()) {
         if (y < -0.53) down.up = true
@@ -201,7 +210,7 @@ export class Input {
         if (x < -0.53) down.left = true
         if (x > 0.53) down.right = true
       } else if (rx || ry) this.ui.orbit(rx * dt * 3.1, ry * dt * 1.72)
-      this.pad = [x, y]
+      this.pad = this.mode==='Gamepad'?[x, y]:[0,0]
       for (let k of Object.keys(down))
         if (!this.prev[k]) {
           this.ui.wake()
@@ -219,12 +228,18 @@ export class Input {
       if (x || y) this.ui.orbit(x * dt * 2.36, y * dt * 1.64)
     }
   }
-  sample(yaw) {
+  sample(yaw,riding) {
     let d = this.keys,
       x = Number(!!d.right) - !!d.left + this.stick[0] + this.pad[0],
       z = Number(!!d.down) - !!d.up + this.stick[1] + this.pad[1]
-    let result = { ...this.pressed, x: clamp(x, -1, 1), z: clamp(z, -1, 1), yaw }
+    if(riding){
+      if(d.up||this.gas>.04)z=-Math.max(+!!d.up,this.gas)
+      if(d.down||this.brake>.04)z=Math.max(+!!d.down,this.brake)
+    }
+    let result = { ...this.pressed, hold:!!(d.attack||this.prev.attack||this.heldAttack!=null), x: clamp(x, -1, 1), z: clamp(z, -1, 1), yaw }
     for (let a of ['sprint', 'sneak']) result[a] = !!(d[a] || this.prev[a] || this.pressed[a])
+    if(!riding&&this.gas>.14)result.sprint=true
+    if(!riding&&this.brake>.14)result.sneak=true
     for (let k of Object.keys(this.pressed)) if (!held.includes(k)) delete this.pressed[k]
     return result
   }

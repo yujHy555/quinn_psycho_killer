@@ -27,8 +27,10 @@ function constrain([a, b, length, weight]) {
   }
 }
 export class Garland {
-  constructor(a, b, count = 7, phase = 0) {
+  constructor(a, b, count = 7, phase = 0, laundry=false) {
     this.phase = phase
+    this.laundry=laundry
+    const taper=laundry?.04:.97
     this.a = a
     this.b = b
     this.flags = []
@@ -44,7 +46,7 @@ export class Garland {
         faces = [],
         uv = []
       const mid = pin(top[0].pos, top.at(-1).pos, 0.5)
-      const height = Math.min(0.78, (a.distanceTo(b) / count) * 0.89)
+      const height = laundry ? .84+(f%3)*.122 : Math.min(0.78, (a.distanceTo(b) / count) * 0.89)
       const join = (i, j, k = 1) => {
         let a = pts[i],
           b = pts[j]
@@ -54,9 +56,9 @@ export class Garland {
         for (let col = 0; col <= COLUMNS; col++) {
           let u = col / COLUMNS,
             v = row / ROWS
-          uv.push(u * (1 - v * 0.97) + 0.485 * v, 1 - v)
+          uv.push(u * (1 - v * taper) + taper * .5 * v, 1 - v)
           if (row === 0) continue
-          let vtx = pin(top[col].pos, mid, v * 0.97)
+          let vtx = pin(top[col].pos, mid, v * taper)
           vtx.y -= height * v
           let i = pts.length,
             j = i - COLUMNS - 1
@@ -76,7 +78,7 @@ export class Garland {
   }
   setCord() {
     const { a, b, time: t, phase: p } = this
-    const sag = Math.min(1.28, a.distanceTo(b) * 0.135)
+    const sag = Math.min(1.28, a.distanceTo(b) * (this.laundry?.064:.135))
     for (let i = 0; i < this.cord.length; i++) {
       const t0 = i / (this.cord.length - 1),
         k = t0 * (1 - t0) * 4
@@ -112,6 +114,20 @@ export class Garland {
           prev.set(x, y, z)
         }
         for (let k = 0; k < 5; k++) for (let c of constraints) constrain(c)
+        const p=this.driver
+        if(p){
+          const radius=p.riding?.56:.29
+          for(const {pos,fixed} of pts){
+            if(fixed||pos.y<p.y||pos.y>p.y+(p.riding?1.6:.88))continue
+            let u=pos.x-p.x,v=pos.z-p.z,d=Math.hypot(u,v)
+            if(d<radius){
+              const k=(radius-d)/Math.max(.003,d)
+              pos.x+=u*k+p.vx*H*.46
+              pos.z+=v*k+p.vz*H*.46
+              pos.y+=(radius-d)*.18
+            }
+          }
+        }
         f++
       }
     }

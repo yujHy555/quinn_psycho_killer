@@ -11,6 +11,8 @@ export class AudioEngine {
       const c = (this.ctx = new Device())
       this.bus = c.createGain()
       this.bus.connect(c.destination)
+      this.ambience=c.createGain();this.ambience.connect(this.bus)
+      fetch(asset("/audio/street.mp3")).then(r=>r.arrayBuffer()).then(b=>c.decodeAudioData(b)).then(b=>{const s=c.createBufferSource();s.buffer=b;s.loop=true;s.connect(this.ambience);s.start()}).catch(()=>{})
       this.volume()
       this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate)
       let a = this.noise.getChannelData(0)
@@ -29,6 +31,7 @@ export class AudioEngine {
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {})
   }
   volume() {
+    if (this.ambience)this.ambience.gain.value=this.settings.ambience/215
     if (this.bus) this.bus.gain.value = this.settings.sound ? this.settings.volume / 100 : 0
   }
   tone(start, end, duration, volume, offset = 0, type = 'sine') {
@@ -66,9 +69,9 @@ export class AudioEngine {
   }
   wheels(p) {
     const c = this.ctx,
-      speed = p?.riding && p.grounded ? Math.min(13, p.speed) : 0
+      speed = p?.riding && p.grounded ? Math.min(19, p.speed) : 0
     if (!c) return
-    if (speed < 0.12 || !this.settings.sound) {
+    if (!this.casters || speed < 0.12 || !this.settings.sound) {
       if (this.roll) {
         this.roll.amp.gain.setTargetAtTime(0, c.currentTime, 0.022)
         this.roll.voice.stop(c.currentTime + 0.143)
@@ -80,7 +83,7 @@ export class AudioEngine {
       const voice = c.createBufferSource(),
         filter = c.createBiquadFilter(),
         amp = c.createGain()
-      voice.buffer = this.casters || this.noise
+      voice.buffer = this.casters
       voice.loop = true
       filter.type = 'lowpass'
       amp.gain.value = 0
@@ -90,26 +93,33 @@ export class AudioEngine {
     }
     const { voice, filter, amp } = this.roll
     const wood = p.floor?.type === 'wood'
-    const speedRatio = Math.sqrt(speed / 13)
+    const speedRatio = Math.sqrt(speed / 19)
     voice.playbackRate.setTargetAtTime(0.52 + speedRatio * 0.94, c.currentTime, 0.075)
     filter.frequency.setTargetAtTime(
       (wood ? 900 : 1750) + speedRatio * (wood ? 2400 : 5450),
       c.currentTime,
       0.07,
     )
-    amp.gain.setTargetAtTime((this.casters ? 0.88 : 0.11) * speedRatio, c.currentTime, 0.047)
+    amp.gain.setTargetAtTime((.055+.165*(p.rattle??1)) * speedRatio, c.currentTime, 0.19)
   }
   play(key, value) {
     if (!this.ctx || !this.settings.sound) return
     let pitch = 0.87 + Math.random() * 0.26
     switch (key) {
+      case "horn": this.tone(480,440,.36,.08,0,"sawtooth");this.tone(602,570,.29,.11,.012,"triangle");break
+      case "sparks": this.rustle(4100,.39,.35*value,.48);this.tone(150,48,.32,.28*value);this.tone(920,1220,.115,.09,.036);break
+      case "crash":this.rustle(620,.29,.42);this.tone(240,36,.28,.29);break
+      case "drift":this.rustle(1750,.18,.23,2);this.tone(814*pitch,628,.14,.044);break
+      case "boost":this.rustle(510,.22,.075,.45);break
+      case "ramp":this.rustle(845,.54,.27,.53);break
       case 'wheelJoint': {
-        const v = Math.min(1, value.speed * 0.102)
+        const v = Math.min(1, value.speed * 0.102)*.46
         this.rustle(value.wood ? 409 : 1645, 0.079, v * 0.14, 0.72)
         this.tone(value.wood ? 126 : 261, 81, 0.085, v * 0.075)
         this.tone(1138 * pitch, 833, 0.045, v * 0.021, 0.011)
         break
       }
+      case 'signal':this.tone(1160,1030,.061,.025);break
       case 'bar':
         this.rustle(1730, 0.19, 0.276)
         this.tone(725, 451, 0.14, 0.079)
@@ -125,7 +135,7 @@ export class AudioEngine {
         const [hz, noise, len, q] = {
           rubber: [98, 413, 0.11, 1.6],
           wood: [175, 516, 0.146, 2],
-          moss: [92, 2150, 0.2, 0.22],
+          asphalt: [92, 2150, 0.2, 0.22],
           tile: [277, 1090, 0.089, 1],
           metal: [780, 3722, 0.14, 3],
           crystal: [995, 2700, 0.195, 4],
@@ -165,7 +175,7 @@ export class AudioEngine {
         this.rustle(362, 0.39, 0.36)
         break
       case 'hit':
-      case 'defeated':
+      
         this.tone(321, 48, 0.31, 0.42)
         this.rustle(1230, 0.48, 0.34)
         break

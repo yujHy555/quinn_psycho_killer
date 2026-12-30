@@ -3,6 +3,8 @@ import path from 'node:path'
 const assets = {}
 const types = {
   '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.hdr': 'application/octet-stream',
   '.webp': 'image/webp',
   '.glb': 'model/gltf-binary',
   '.woff2': 'font/woff2',

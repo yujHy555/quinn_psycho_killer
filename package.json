@@ -1,15 +1,13 @@
 {
   "name": "quinn-psycho-killer",
   "version": "1.0.0",
-  "description": "Quinn Psycho Killer, a two-era third-person platform adventure",
+  "description": "A trolley and rooftop adventure in Braamfontein, Johannesburg",
   "scripts": {
     "test": "node --test",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "portable": "vite build && node scripts/portable.mjs",
-    "sculpt": "node scripts/export.mjs",
-    "export-art": "node scripts/export.mjs --edited"
+    "portable": "vite build && node scripts/portable.mjs"
   },
   "type": "module",
   "dependencies": {

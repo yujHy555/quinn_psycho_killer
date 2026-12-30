@@ -1,0 +1,82 @@
+{
+  "origin": [
+    28.0347595,
+    -26.1936743
+  ],
+  "rotation": -0.128,
+  "intersections": {
+    "Bertha Street": {
+      "Jorissen Street": [
+        [
+          -130.72,
+          -87.34
+        ],
+        [
+          -116.2,
+          -87.04
+        ]
+      ],
+      "De Korte Street": [
+        [
+          -115.83,
+          -0.05
+        ],
+        [
+          -128.13,
+          -0.06
+        ]
+      ],
+      "Juta Street": []
+    },
+    "De Beer Street": {
+      "Jorissen Street": [
+        [
+          -0.15,
+          -86.09
+        ]
+      ],
+      "De Korte Street": [
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "Juta Street": [
+        [
+          0.96,
+          91.18
+        ]
+      ]
+    },
+    "Melle Street": {
+      "Jorissen Street": [
+        [
+          116.68,
+          -87.38
+        ]
+      ],
+      "De Korte Street": [
+        [
+          117.18,
+          0.05
+        ]
+      ],
+      "Juta Street": [
+        [
+          116.69,
+          89.44
+        ]
+      ]
+    }
+  },
+  "Nelson Mandela Bridge": [
+    [
+      -114.49,
+      236.5
+    ],
+    [
+      -87.94,
+      468.52
+    ]
+  ]
+}

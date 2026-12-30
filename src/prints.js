@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { V, tex } from './art.js'
-import { clamp, deckHeight } from './sim.js'
-import { altitude, trail } from './trail.js'
+import { clamp } from './sim.js'
 
 const stamp = tex(128, 128, (c) => {
   c.fillStyle = 'white'
@@ -81,8 +80,6 @@ export function pawTrail(scene, game, model) {
     if (
       !floor ||
       floor.body ||
-      floor.kind === 'shroom' ||
-      floor.kind === 'rock' ||
       Math.abs(h - p.y) > 0.24
     )
       return
@@ -97,7 +94,7 @@ export function pawTrail(scene, game, model) {
       yaw: p.yaw,
       size: f.front ? 0.185 : 0.16,
     })
-    if (floor === game.bridge) {
+    if (floor.kind === "bridge") {
       let j = 0
       while (j < floor.n - 1 && floor.points[j + 1].z > z) j++
       mark.offset = x - floor.at(z, 'x')
@@ -134,27 +131,17 @@ export function pawTrail(scene, game, model) {
       let { x, z } = mark,
         y = h
       normal.copy(up)
-      if (floor === game.bridge) {
+      if (floor.kind === "bridge") {
         const a = floor.points[mark.j],
           b = floor.points[mark.j + 1]
         x = mark.offset + a.x + mark.u * (b.x - a.x)
         z = a.z + mark.u * (b.z - a.z)
         y = a.y + mark.u * (b.y - a.y)
         normal.set(0, a.z - b.z, b.y - a.y).normalize()
-      } else if (floor.kind === 'deck') {
-        y = deckHeight(floor, z)
-        normal.set(0, floor.d, floor.north - floor.south).normalize()
-      } else if (floor.type === 'moss') {
-        const row = trail(floor, z)
-        normal
-          .set(
-            altitude(row, x - 0.09, z) - altitude(row, x + 0.09, z),
-            0.18,
-            altitude(trail(floor, z - 0.09), x, z - 0.09) -
-              altitude(trail(floor, z + 0.09), x, z + 0.09),
-          )
-          .normalize()
-      } else if (floor.type === 'crystal') x = floor.x + mark.offset
+       } else if(floor.kind==='ramp'){
+        const rise=floor.rise*(.37+1.26*((x-floor.x)*floor.dx+(z-floor.z)*floor.dz)/floor.len+.63)
+        normal.set(-floor.dx*rise,floor.len,-floor.dz*rise).normalize()
+      }
       dummy.position.set(x, y + 0.024, z)
       dummy.quaternion.setFromUnitVectors(up, normal)
       dummy.rotateY(-yaw)
