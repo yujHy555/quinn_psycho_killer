@@ -2,6 +2,7 @@ import * as T from 'three'
 import { box, mesh, tex } from './art.js'
 import { finish as m } from './materials.js'
 
+import { galleryPane } from './gallery.js'
 import { tenants } from './tenants.js'
 export function shopMaterials() {
   const map = tex(2304, 480, (c) => {
@@ -45,7 +46,7 @@ export function shopMaterials() {
     })
   })
   m.fascia = new T.MeshStandardMaterial({ map, roughness: 0.53, metalness: 0.082 })
-  m.shops = [m.displays, m.retail].map(
+  m.shops = [m.rooms0, m.rooms1, m.rooms2, m.rooms3].map(
     ({ map }) =>
       new T.MeshStandardMaterial({
         map,
@@ -58,8 +59,8 @@ export function shopMaterials() {
 }
 
 const panels = new Map()
-function sheet(g, mat, n, cols, rows, x, y, z, w, h, crop = 1) {
-  const key = [cols, n, crop].join('/')
+function sheet(g, mat, n, cols, rows, x, y, z, w, h, crop = 1, vertical = 1) {
+  const key = [cols, n, crop, vertical].join('/')
   let geo = panels.get(key)
   if (!geo) {
     geo = new T.PlaneGeometry()
@@ -67,7 +68,9 @@ function sheet(g, mat, n, cols, rows, x, y, z, w, h, crop = 1) {
     for (let i = 0; i < uv.count; i++) {
       const u = ((n % cols) + 0.5 + (uv.getX(i) - 0.5) * crop * (cols === 6 ? 0.99 : 0.96)) / cols
       const v =
-        1 - (Math.floor(n / cols) + 0.5 + (0.5 - uv.getY(i)) * (cols === 6 ? 0.96 : 0.966)) / rows
+        1 -
+        (Math.floor(n / cols) + 0.5 + (0.5 - uv.getY(i)) * vertical * (cols === 6 ? 0.96 : 0.966)) /
+          rows
       uv.setXY(i, u, v)
     }
     panels.set(key, geo)
@@ -76,44 +79,71 @@ function sheet(g, mat, n, cols, rows, x, y, z, w, h, crop = 1) {
   panel.scale.set(w, h, 1)
   panel.castShadow = false
 }
-export function windowDisplay(g, id, x, y, z, w, h) {
-  const photo = tenants[id % tenants.length][1]
-  // Width of each 3:2 photo in metres, calibrated to the depicted goods.
-  // The bike fills 92% of its frame, one trainer spans about 28%.
-  const width = [
-    1.15, 1.24, 1.13, 1.53, 1.62, 2.72, 1.04, 2.53, 1.47, 1.98, 0.69, 0.56, 2.31, 1.42, 1.37, 1.89,
-    0.91, 0.54,
-  ][photo]
-  const rows = Math.max(1, Math.floor((h - 0.04) / (width / 1.5 + 0.045)))
-  const cols = Math.max(1, Math.floor(w / (width + 0.055)))
-  const pw = Math.min(width, w - 0.035),
-    ph = Math.min(width / 1.5, h - 0.035)
-  const finish = ['#493128', '#233031', '#372523'][id % 3]
-  box(g, finish, x, y, z - 0.013, w, h, 0.023)
-  for (let r = 0; r < rows; r++) {
-    const py = y + (r - (rows - 1) / 2) * (ph + 0.045)
-    for (let j = 0; j < cols; j++) {
-      const px = x + (j - (cols - 1) / 2) * (pw + 0.055)
-      sheet(
-        g,
-        m.shops[Math.floor(photo / 9)],
-        photo % 9,
-        3,
-        3,
-        px,
-        py,
-        z + 0.009,
-        pw,
-        ph,
-        pw / width,
-      )
+export function windowDisplay(g, id, x, y, z, w, h, gallery = false) {
+  if (gallery) {
+    const width = w - 0.086
+    m.gallery = galleryPane(m.galleryCube, m.sky, width, h)
+    const pane = mesh(g, new T.PlaneGeometry(width, h), m.gallery, x, y, z + 0.013)
+    pane.castShadow = pane.receiveShadow = false
+    for (const side of [-1, 1]) {
+      const edge = x + side * (width - 0.029) * 0.5
+      box(g, '#211f1a', edge, y, z + 0.035, 0.044, h, 0.048)
+      box(g, m.gold, edge - side * 0.03, y, z + 0.046, 0.012, h, 0.025)
     }
-    box(g, '#a07951', x, py - ph / 2 - 0.015, z + 0.014, w, 0.029, 0.045)
+    box(g, m.gold, x, y - h * 0.5 + 0.023, z + 0.08, width, 0.037, 0.087)
+    const map = tex(128, 96, (c) => {
+      const data = c.createImageData(128, 96)
+      for (let v = 0; v < 96; v++)
+        for (let u = 0; u < 128; u++) {
+          const t = v / 95,
+            r = Math.abs((u - 63.5) / 63.5)
+          const a = Math.min(1, Math.max(0, (0.82 + t * 0.18 - r) / (0.1 + 0.42 * t)))
+          data.data.set([255, 255, 255, Math.round(255 * a * (1 - t) ** 2)], 4 * (v * 128 + u))
+        }
+      c.putImageData(data, 0, 0)
+    })
+    m.gallerySpill = new T.MeshBasicMaterial({
+      color: 0xffb458,
+      map,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    })
+    const pool = mesh(g, new T.PlaneGeometry(6.4, 3.34), m.gallerySpill, x, 0.164, z + 1.73)
+    pool.rotation.x = -Math.PI / 2
+    return
   }
-  for (let s of [-1, 1]) {
-    const edge = x + s * ((cols * pw + (cols - 1) * 0.055) / 2 + 0.012)
-    box(g, '#211e1d', edge, y, z + 0.014, 0.025, h, 0.04)
+  // One continuous room per tenant, never a tiled product image.
+  // The red and gold bikes span 60% and 58% of their respective frames.
+  // One trainer spans 7%. Crop to the opening, keeping both axes in metres.
+  const photo = id % tenants.length
+  const width = photo === 1 ? 3.03 : photo === 17 ? 3.27 : photo === 10 ? 3.94 : 3.58
+  const height = width / 1.5
+  const pw = Math.min(width, w),
+    ph = Math.min(height, h)
+  const finish = ['#392721', '#193339', '#312727'][id % 3]
+  if (w > pw || h > ph) box(g, finish, x, y, z - 0.011, w, h, 0.02)
+  sheet(
+    g,
+    m.shops[Math.floor(photo / 9)],
+    photo % 9,
+    3,
+    3,
+    x,
+    y,
+    z + 0.006,
+    pw,
+    ph,
+    pw / width,
+    ph / height,
+  )
+  for (const side of [-1, 1]) {
+    const edge = x + side * (pw - 0.037) * 0.5
+    box(g, '#262125', edge, y, z + 0.02, 0.038, h, 0.042)
+    if (w - pw > 0.24)
+      box(g, '#b68d56', x + (side * (pw + 0.12)) / 2, y, z + 0.015, 0.019, h, 0.032)
   }
+  box(g, '#625049', x, y - h / 2 + 0.017, z + 0.032, w, 0.034, 0.077)
 }
 export function fascia(g, id, x, y, z, w, h) {
   sheet(g, m.fascia, id % tenants.length, 6, 6, x, y, z, Math.min(w, h * 8.45), h)

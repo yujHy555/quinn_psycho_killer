@@ -14,7 +14,7 @@ export class Pennant {
  step(p,dt,time){
   if(!dt)return
   const vel=new T.Vector3(p.vx||0,p.vy||0,p.vz||0)
-  const q=new T.Quaternion().setFromEuler(new T.Euler(p.pitch||0,-p.yaw,p.bank||0,'YXZ')).invert()
+  const q=new T.Quaternion().setFromEuler(new T.Euler((p.pitch||0)+(p.spin||0),-p.yaw,p.bank||0,'YXZ')).invert()
   const force=this.prior.clone().sub(vel).multiplyScalar(1/dt).clampLength(0,65).applyQuaternion(q)
   this.prior.copy(vel)
   this.inertia.lerp(force,1-Math.exp(-26*dt))
@@ -45,10 +45,10 @@ export class Pennant {
     old.copy(pt)
     const phase=time*(7+air.length()*.66)-k*.68+.13*row
     v.addScaledVector(air,h*3.7).addScaledVector(this.inertia,h*.38)
-    v.y-=h*(4.2+1.26*Math.sin(phase));v.x+=h*(2+Math.sin(phase)*(.81+air.length()*.74))
+    v.y-=h*(4.2*Math.cos((p.pitch||0)+(p.spin||0))+1.26*Math.sin(phase));v.x+=h*(2+Math.sin(phase)*(.81+air.length()*.74))
     v.multiplyScalar(.917);pt.addScaledVector(v,h)
     dir.subVectors(pt,fabric[j-1]);dir.z=Math.max(.008,dir.z)
-    pt.copy(fabric[j-1]).addScaledVector(dir.normalize(),.071)
+    pt.copy(fabric[j-1]).addScaledVector(dir.normalize(),.082)
     if(row){
       dir.subVectors(pt,fabric[j-11]).normalize()
       pt.lerp(dir.multiplyScalar(.118).add(fabric[j-11]),.79)

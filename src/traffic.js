@@ -11,10 +11,10 @@ function route(nodes) {
   const road = [],
     stops = []
   let length = 0
-  function add(x, z) {
+  function add(x, z, yaw) {
     let last = road.at(-1)
     if (last) length += Math.hypot(x - last.x, z - last.z)
-    road.push({ x, z, s: length })
+    road.push({ x, z, s: length, yaw })
   }
   for (let k = 0; k < pts.length; k++) {
     const a = pts[(k + pts.length - 1) % pts.length],
@@ -26,22 +26,33 @@ function route(nodes) {
       v = Math.sign(c.z - b.z)
     const turn = dx * v - u * dz,
       lane = 2.28,
-      radius = 7 + turn * lane
-    const x = b.x + dz * lane - 7 * dx,
-      z = b.z - dx * lane - 7 * dz
-    add(x, z)
-    stops.push({ ...b, s: length - 5, ew: !!dx })
-    if (turn)
-      for (let f = 1; f <= 32; f++) {
-        const t = (f * Math.PI) / 64
-        add(
-          x + radius * (dx * Math.sin(t) + u * (1 - Math.cos(t))),
-          z + radius * (dz * Math.sin(t) + v * (1 - Math.cos(t))),
-        )
-      }
-    else add(x + 14 * dx, z + 14 * dz)
+      entry = 8.4,
+      radius = entry + turn * lane
+    const x = b.x + dz * lane - entry * dx,
+      z = b.z - dx * lane - entry * dz
+    const start = Math.atan2(dx, -dz)
+    add(x, z, start)
+    stops.push({ ...b, s: length - (12 - entry), ew: !!dx })
+    if (!turn) {
+      add(x + 2 * entry * dx, z + 2 * entry * dz, start)
+      continue
+    }
+    // Integrate a continuous curvature profile. The steering wheel unwinds
+    // before reaching the straight. Symmetry fixes both endpoint tangents.
+    const count = 72
+    const heading = (t) => (Math.PI / 2) * t - Math.sin(2 * Math.PI * t) * 0.25
+    let span = 0
+    for (let i = 0; i < count; i++) span += Math.cos(heading((i + 0.5) / count))
+    let fwd = 0,
+      out = 0
+    for (let j = 1; j <= count; j++) {
+      const mid = heading((j - 0.5) / count)
+      fwd += (radius * Math.cos(mid)) / span
+      out += (radius * Math.sin(mid)) / span
+      add(x + dx * fwd + u * out, z + dz * fwd + v * out, start + turn * heading(j / count))
+    }
   }
-  add(road[0].x, road[0].z)
+  add(road[0].x, road[0].z, road[0].yaw)
   function sample(s) {
     s = (s + length) % length
     let lo = 0,
@@ -57,7 +68,7 @@ function route(nodes) {
     return {
       x: a.x + (b.x - a.x) * f,
       z: a.z + (b.z - a.z) * f,
-      yaw: Math.atan2(b.x - a.x, a.z - b.z),
+      yaw: a.yaw + f * angle(b.yaw - a.yaw),
     }
   }
   return { sample, length, stops }
@@ -141,13 +152,22 @@ export function traffic(game, dt) {
     }
     const dx = Math.sin(a.yaw),
       dz = -Math.cos(a.yaw)
-    if (Math.abs(angle(aim.yaw - a.yaw)) > 0.18) pace = Math.min(pace, 6.7)
+    // Brake on the approach according to remaining distance and corner
+    // curvature. Tight left turns need less speed than sweeping rights.
+    let prev = a
+    for (let d = 5; d <= 25; d += 5) {
+      const ahead = d === 5 ? aim : path.sample(s + d)
+      const curvature = Math.abs(angle(ahead.yaw - prev.yaw)) / 5
+      if (curvature > 0.018)
+        pace = Math.min(pace, Math.sqrt(4.8 / curvature + 8.6 * Math.max(0, d - 8)))
+      prev = ahead
+    }
     function avoid(o, w, vehicle = false) {
       const x = o.x - a.x,
         z = o.z - a.z,
         f = x * dx + z * dz,
         l = -x * dz + z * dx
-      if (f < (vehicle ? 0 : -5) || f > 25 || Math.abs(l) > w + 1.28) return
+      if (f < (vehicle ? 0 : -4) || f > 25 || Math.abs(l) > w + 1.28) return
       if (
         o === p &&
         f > 1.4 &&
@@ -181,16 +201,23 @@ export function traffic(game, dt) {
     // Keep left through the island tapers. Suppress passing while the
     // wheelbase straddles an approach, then steer around the next ramp.
     for (const island of game.city.medians) {
+      if (Math.abs(a.x - island.x) < 5.8 && Math.abs(a.z - island.z) < 29)
+        pace = Math.min(pace, 8.7)
       if (Math.abs(a.x - island.x) > 5.8 || Math.abs(a.z - island.z) > 19) continue
       const t = clamp((Math.abs(a.z - island.z) - 10) / 9, 0, 1)
-      shift = Math.min(shift, 0.16 + 3.7 * t * t * (3 - 2 * t))
+      shift = Math.min(shift, 0.04 + 3.7 * t * t * (3 - 2 * t))
     }
     car.brake = pace < speed - 1.6 || pace < 0.35
     car.speed = clamp(pace, speed - 8 * dt, speed + 3.7 * dt)
     car.s = (s + car.speed * dt) % path.length
-    const b = path.sample(car.s),
-      offset = damp(car.shift, shift, Math.min(2.65, car.speed * 0.32), dt)
-    const steer = Math.atan2(offset - car.shift, Math.max(dt * speed, 0.005))
+    const b = path.sample(car.s)
+    const travel = car.speed * dt
+    // Limit lateral acceleration in distance space, so the van never
+    // pivots on the spot when an obstruction moves in or out of range.
+    const desired = clamp((shift - car.shift) * 0.42, -0.47, 0.47)
+    car.lateral = damp(car.lateral || 0, desired, 1.35, travel)
+    const offset = car.shift + travel * car.lateral
+    const steer = Math.atan(car.lateral) * 0.56
     car.shift = offset
     car.x = b.x + offset * Math.cos(b.yaw)
     car.z = b.z + offset * Math.sin(b.yaw)
@@ -198,6 +225,12 @@ export function traffic(game, dt) {
     car.vz = (car.z - car.prevZ) / dt
     car.wheel += (car.speed * dt) / 0.36
     car.roll = damp(car.roll, clamp(angle(b.yaw + steer - car.yaw) * 0.25, -0.053, 0.053), 7, dt)
-    car.yaw += angle(b.yaw + steer - car.yaw) * (1 - Math.exp(-11 * dt))
+    const turn = clamp(angle(b.yaw + steer - car.yaw) * 9, -1.32, 1.32)
+    car.yawRate = clamp(
+      damp(car.yawRate || 0, turn, 19, dt),
+      (car.yawRate || 0) - 6 * dt,
+      (car.yawRate || 0) + 6 * dt,
+    )
+    car.yaw += car.yawRate * dt
   }
 }

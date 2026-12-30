@@ -15,6 +15,7 @@ import {
 import { fleet, traffic } from './traffic.js'
 import { Cargo } from './cargo.js'
 import { parkLayout, neighbourhood } from './square.js'
+import { university, skate, hillWalls, bounds, pipe, lip, rampY } from './hill.js'
 export const defaults = {
   wheels: 0,
   basket: 0,
@@ -67,6 +68,7 @@ function carry(point, t) {
 const street = { kind: 'road', type: 'asphalt' }
 const hash = (x, z) => Math.floor(x / 9) + Math.floor(z / 9) * 256
 const insideMap = (x, z) =>
+  (z < -100 && z >= -543 && x >= bounds(z)[0] && x <= bounds(z)[1]) ||
   (x >= -135 && x <= 130 && z >= -100 && z <= 103) ||
   (z > 99 && z < 469 && Math.abs(x - viaduct(z)) < 7.55)
 export class Game {
@@ -78,6 +80,7 @@ export class Game {
     this.city = district()
     parkLayout(this.city)
     neighbourhood(this.city)
+    university(this.city)
     this.bridges = this.city.spans.map((r) => new Bridge(r))
     this.city.solids.push(...this.bridges)
     this.grid = new Map()
@@ -144,6 +147,10 @@ export class Game {
   }
   visit(key) {
     const [x, z, yaw] = {
+      gallery: [-80.31, 82.45, -0.115],
+      hill: [-124.4, -104, 0],
+      skate: [pipe.x - 18, pipe.z, Math.PI / 2],
+      empire: [-124.4, -324, 0],
       park: [42, 26, 2.44],
       rail: [viaduct(275), 275, 3.03],
       downhill: [viaduct(106) + 2, 106, Math.PI - Math.atan(tangent(106))],
@@ -200,6 +207,10 @@ export class Game {
   floorAt(x, z, ceiling = 100, pad = 0) {
     let h = asphalt(x, z),
       floor = street
+    if (Math.abs(x - pipe.x) <= pipe.w / 2 && Math.abs(z - pipe.z) <= lip) {
+      h = rampY(z)
+      floor = pipe
+    }
     for (let a of this.nearby(x, z)) {
       if (!within(a, x, z, ['stairs', 'ramp', 'walk'].includes(a.kind) ? 0 : pad)) continue
       let y = surface(a, x, z)
@@ -542,7 +553,11 @@ export class Game {
         this.hit(a, -a * k, (Math.abs(e) - 7.35) / norm)
       }
     } else if (p.z > 103) this.hit(0, -1, p.z - 103)
-    if (p.z < -100) this.hit(0, 1, -100 - p.z)
+    if (p.z < -100) {
+      if (p.z > -101 && Math.abs(p.x + 122) > 9.5) this.hit(0, 1, -100 - p.z)
+      else hillWalls(this, r)
+      return
+    }
     if (p.z > 468) this.hit(0, -1, p.z - 468)
 
     if (p.x < -135) this.hit(1, 0, -135 - p.x)
@@ -713,6 +728,7 @@ export class Game {
       p.x += support.body.velocity.x * dt
       p.z += support.body.velocity.z * dt
     }
+    if ((p.skating || p.z < -245) && skate(this, i)) return
     if (i.use && !p.lock) {
       if (p.riding) this.exit()
       else if (this.closest) this.mount(this.closest)
@@ -743,16 +759,14 @@ export class Game {
       this.mount(this.closest)
     p.speed = Math.hypot(p.vx, p.vz)
     p.rattle = p.floor === street ? roughness(p.x, p.z) : 1
-    p.foot += (p.speed * dt) / (p.riding ? (p.floor.type === 'wood' ? 0.51 : 2.64) : 0.69)
-    if (p.foot >= 1) {
-      p.foot--
-      if (p.grounded && p.floor.kind === 'taxi')
-        this.send(p.riding ? 'taxiRoll' : 'taxiStep', Math.min(1, p.speed / 8))
-      else if (p.grounded && (!p.riding || p.rattle > 0.01))
-        this.send(
-          p.riding ? 'wheelJoint' : 'step',
-          p.riding ? { speed: p.speed * p.rattle, wood: p.floor.type === 'wood' } : p.floor.type,
-        )
+    if (p.riding) {
+      p.foot += (p.speed * dt) / (p.floor.type === 'wood' ? 0.51 : 2.64)
+      if (p.foot >= 1) {
+        p.foot--
+        if (p.grounded && p.floor.kind === 'taxi') this.send('taxiRoll', Math.min(1, p.speed / 8))
+        else if (p.grounded && p.rattle > 0.01)
+          this.send('wheelJoint', { speed: p.speed * p.rattle, wood: p.floor.type === 'wood' })
+      }
     }
     this.cargo.update(p, this.taxis, dt, this.send)
     for (let f of this.items) {

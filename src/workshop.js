@@ -9,7 +9,7 @@ export const extras={
   grip:['Handle','Midnight','Chilli','Turquoise','Sunrise','Grape'],
   paint:['Finish','Nickel','Copper','Graphite','Gold'],
   glow:['Underglow','Off','Honey','Ice','Pink'],
-  flag:['Pennant','None','Flying fish'],
+  flag:['Flag','None','Flying fish','Highveld bolt','Jozi checks ▰'],
   cap:['On foot','No visor','Jozi green','Jozi navy'],
   helmet:['Helmet','Sky blue','Chilli','Yellow','Midnight','Mint','Bubblegum'],
   scarf:['Scarf','Crimson','Ocean','Honey','Jade','Plum'],

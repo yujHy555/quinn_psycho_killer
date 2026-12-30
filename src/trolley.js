@@ -44,6 +44,20 @@ export function trolley(scene, game) {
   wire.clearcoatRoughness = 0.54
   wire.normalScale.setScalar(0.035)
   wire.userData.polish = false
+  // On the turntable the wires cover several pixels. They can carry sharp
+  // highlights without the distant shimmer that requires a wider street lobe.
+  if (game.polish) {
+    for (const mat of [steel, wire]) {
+      mat.envMap = game.polish
+      mat.envMapIntensity = mat === wire ? 0.67 : 1.06
+      mat.metalness = 0.977
+      mat.map = null
+      mat.roughness = mat === wire ? 0.346 : 0.235
+      mat.normalScale.setScalar(mat === wire ? 0.039 : 0.076)
+      mat.clearcoat = 0.21
+      mat.clearcoatRoughness = 0.19
+    }
+  }
   const rubber = new T.MeshStandardMaterial({
     color: '#27242a',
     roughness: 0.93,
@@ -215,6 +229,11 @@ export function trolley(scene, game) {
     box(g, '#373238', i * 0.068, matTop * 2, -0.135, 0.019, 0.002, 1.365)
   // A squeeze bulb, clamp and flared trumpet on the left rail.
   const gold = metal('gold')
+  if (game.polish) {
+    gold.envMap = game.polish
+    gold.envMapIntensity = 1.29
+    gold.roughness = 0.222
+  }
   stick(g, steel, V(-0.536, 2.076, 0.776), V(-0.68, 2.18, 0.755), 0.023)
   const horn = group(frame, -0.68, 2.18, 0.754),
     squeeze = group(horn, 0, 0, 0.024)
@@ -376,38 +395,61 @@ export function trolley(scene, game) {
     return { root, side }
   })
 
-  const pennant = textile(
-    tex(256, 128, (c) => {
-      c.fillStyle = '#168e98'
-      c.beginPath()
-      c.moveTo(0, 0)
-      c.lineTo(256, 63)
-      c.lineTo(0, 128)
-      c.fill()
-      c.fillStyle = '#ffdc65'
-      c.beginPath()
-      c.ellipse(76, 63, 38, 23, 0, 0, 7)
-      c.moveTo(95, 63)
-      c.lineTo(130, 84)
-      c.lineTo(130, 43)
-      c.fill()
-      c.fillStyle = '#602e20'
-      c.beginPath()
-      c.arc(55, 59, 5, 0, 7)
-      c.fill()
-      c.globalCompositeOperation = 'source-atop'
-      c.fillStyle = '#fff2'
-      for (let j = 0; j < 256; j += 3) {
-        c.fillRect(j, 0, 1, 128)
-        c.fillRect(0, j, 256, 1)
-      }
-    }),
-    { alphaTest: 0.47 },
+  const pennants = [1, 2, 3].map((style) =>
+    textile(
+      tex(256, 128, (c) => {
+        if (style === 3) {
+          c.fillStyle = '#edb334'
+          c.fillRect(0, 0, 256, 128)
+          c.fillStyle = '#152036'
+          for (let row = 0; row < 4; row++)
+            for (let k = 0; k < 8; k++) if ((k + row) % 2) c.fillRect(k * 32, row * 32, 32, 32)
+          c.fillStyle = '#e22e40'
+          c.fillRect(0, 0, 14, 128)
+        } else if (style === 2) {
+          c.fillStyle = '#d92e49'
+          c.beginPath()
+          c.moveTo(0, 0)
+          c.lineTo(256, 64)
+          c.lineTo(0, 128)
+          c.fill()
+          c.fillStyle = '#ffef95'
+          c.fill(new Path2D('M88 23 L37 69 L67 69 L50 105 L119 51 L84 51 Z'))
+        } else {
+          c.fillStyle = '#168e98'
+          c.beginPath()
+          c.moveTo(0, 0)
+          c.lineTo(256, 63)
+          c.lineTo(0, 128)
+          c.fill()
+          c.fillStyle = '#ffdc65'
+          c.beginPath()
+          c.ellipse(76, 63, 38, 23, 0, 0, 7)
+          c.moveTo(95, 63)
+          c.lineTo(130, 84)
+          c.lineTo(130, 43)
+          c.fill()
+          c.fillStyle = '#602e20'
+          c.beginPath()
+          c.arc(55, 59, 5, 0, 7)
+          c.fill()
+        }
+        c.globalCompositeOperation = 'source-atop'
+        c.fillStyle = '#fff2'
+        for (let j = 0; j < 256; j += 3) {
+          c.fillRect(j, 0, 1, 128)
+          c.fillRect(0, j, 256, 1)
+        }
+      }),
+      { alphaTest: 0.47 },
+    ),
   )
   const spring = new Pennant(),
-    cloth = mesh(flag, new T.PlaneGeometry(0.72, 0.46, 10, 4), pennant, 0, 0, 0)
+    cloth = mesh(flag, new T.PlaneGeometry(0.72, 0.46, 10, 4), pennants[0], 0, 0, 0)
   const points = cloth.geometry.attributes.position
-  flag.position.set(0.556, 2.24, 1.045)
+  cloth.name = 'pennant'
+  flag.position.set(0.556, 2.375, 1.045)
+  cyl(flag, gold, 0, -0.0675, 0, 0.014, 0.135, 0.014, 9)
   const cap = ball(flag, gold, 0, 0.91, 0, 0.037)
   const segments = new T.InstancedMesh(new T.CylinderGeometry(0.014, 0.014, 1, 9), gold, 8)
   segments.frustumCulled = false
@@ -451,13 +493,17 @@ export function trolley(scene, game) {
     // suspension travel. Fade over drops and avoid spanning ramp lips.
     const { floor, h: ground } = game.floorAt(x, z, y + 0.1)
     const gap = Math.max(0, y - ground)
-    contact.visible = gap < 2.1 && !floor.body
+    contact.visible = gap < 2.1 && !floor.body && (!p.skating || Math.abs(p.pitch) < 0.065)
     if (contact.visible) {
       const road = floor.kind === 'road'
-      const h = road ? (z > 104 ? ground + 0.038 : Math.max(0.026, ground + 0.021)) : ground + 0.009
+      const h = road
+        ? z > 104 || z < -113
+          ? ground + 0.038
+          : Math.max(0.026, ground + 0.021)
+        : ground + 0.009
       contact.position.set(x, h, z)
       normal.copy(upAxis)
-      if (road && z > 113) normal.set(0, 1, -grade(z)).normalize()
+      if (road && (z > 113 || z < -113)) normal.set(0, 1, -grade(z)).normalize()
       if (floor.kind === 'ramp') {
         const slope =
           (floor.rise / floor.len) *
@@ -488,6 +534,7 @@ export function trolley(scene, game) {
 
     flag.visible = !!game.profile.flag
     if (flag.visible) {
+      cloth.material = pennants[game.profile.flag - 1] || pennants[0]
       spring.step(cart, dt, game.time)
       const { pole, fabric } = spring
       cap.position.copy(pole[8])

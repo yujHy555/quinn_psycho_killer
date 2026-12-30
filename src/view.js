@@ -1,5 +1,9 @@
 import { taxiClearance, taxiPose, bridgePullback } from './sightline.js'
 import { reflections } from './finishes.js'
+import { workshopProbe } from './workshopProbe.js'
+import { skylineUV } from './lighting.js'
+import { prepareGallery } from './gallery.js'
+import { portrait } from './portrait.js'
 import { effects } from './effects.js'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
@@ -48,11 +52,12 @@ function atmosphere(scene, sky, moon, game) {
   uniform vec3 dir;
   uniform float day,heat;
   varying vec3 ray;
+  ${skylineUV}
   void main(){
    vec3 v=normalize(ray);
-   float u=atan(v.z,v.x)*.636619772+.5;
+
    float y=asin(v.y)*1.77+.47;
-   vec3 bg=texture2D(image,vec2(1.-abs(mod(u,2.)-1.),clamp(y,.002,.999))).rgb;
+   vec3 bg=skylineAt(image,v,clamp(y,.002,.999));
    bg=mix(bg,vec3(.105,.304,.587),smoothstep(.78,1.,y));
    bg=mix(vec3(.38,.32,.35),bg,smoothstep(.02,.19,y));
    float a=length(v-dir);
@@ -139,7 +144,11 @@ function atmosphere(scene, sky, moon, game) {
       m.emissive.set('#ffbb61')
       m.emissiveIntensity = (1 - day) * [0.06, 3.9, 0.07, 4.15, 0.23][i]
     })
-    finish.lamp.emissiveIntensity = 0.04 + (1 - day) * 2.12
+    if (finish.gallery) {
+      finish.gallery.uniforms.night.value = 1 - day
+      finish.gallerySpill.opacity = (1 - day) * 0.48
+    }
+    finish.lamp.emissiveIntensity = 0.04 + (1 - day) * 4.8
   }
 }
 export class View {
@@ -195,10 +204,11 @@ export class View {
   }
   async init(progress = async () => {}) {
     let loader = new T.TextureLoader()
-    const [sky, moon, hdri] = await Promise.all([
+    const [sky, moon, hdri, galleryCube] = await Promise.all([
       loader.loadAsync(asset('/art/city.webp')),
       loader.loadAsync(asset('/art/moon.webp')),
       new HDRLoader().loadAsync(asset('/art/amber.hdr')),
+      prepareGallery(),
       prepareMaterials(),
       preload(),
     ])
@@ -208,6 +218,8 @@ export class View {
       s = (this.district = group(world))
     s.matrixAutoUpdate = false
     hdri.mapping = T.EquirectangularReflectionMapping
+    finish.galleryCube = galleryCube
+    finish.sky = sky
     world.environment = hdri
     this.sun = atmosphere(world, sky, moon, game)
     await progress('Building Braamfontein…')
@@ -215,7 +227,9 @@ export class View {
     await progress('Fitting Quinn and the cart…')
     const rider = (this.foreground = group(s))
     this.fx = effects(rider, game)
-    this.cat = await player(rider, game, sky)
+    const actor = group(rider)
+    this.cat = await player(actor, game, sky)
+    this.portrait = portrait(this, actor)
     this.fish = pickups(rider, game)
     const driven = group(rider),
       run = trolley(driven, game)
@@ -251,6 +265,8 @@ export class View {
       if (fitted !== next) {
         fitted = next
         still(origin, {}, 0.016)
+        const fabric = frame.getObjectByName('pennant').material
+        for (const { copy } of patches) copy.getObjectByName('pennant').material = fabric
       }
 
       for (let i = 0; i < patches.length; i++) {
@@ -284,6 +300,7 @@ export class View {
         for (const value of Object.values(m))
           if (value?.isTexture && value.image && !value.isRenderTargetTexture) textures.add(value)
     })
+    textures.add(galleryCube)
     for (const map of textures) {
       this.renderer.initTexture(map)
       await progress()
@@ -300,8 +317,31 @@ export class View {
       camera = new T.PerspectiveCamera(34, 1, 0.01, 18)
     const g = this.game,
       preview = Object.create(g)
+    preview.polish = workshopProbe()
     preview.floorAt = () => ({ h: 0, floor: { kind: 'tile' } })
-    preview.p = { ...g.p, x: 0, y: 0, z: 0, yaw: 0 }
+    // The stand stays level even when the workshop opens during a trick.
+    preview.p = {
+      ...g.p,
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      pitch: 0,
+      bank: 0,
+      turn: 0,
+      spin: 0,
+      heave: 0,
+      twist: 0,
+      land: 0,
+      speed: 0,
+      vy: 0,
+      vx: 0,
+      vz: 0,
+      skating: false,
+      grounded: true,
+      boosting: false,
+      braking: false,
+    }
     preview.time = 0
     s.environment = this.scene.environment
     s.environmentIntensity = 1.05
@@ -376,6 +416,35 @@ export class View {
   chase(dt) {
     const p = this.game.p,
       camera = this.camera
+    if (p.skating) {
+      // Track from the open side, pan into the run and crane above the coping.
+      const air = Math.max(0, p.y - 36)
+      const look = V(p.x, p.y + elevation(p.x, p.z) + 0.94, p.z + clamp(p.vz * 0.093, -1.55, 1.55))
+      const side = V(
+        p.x - 10.7 - air * 0.19,
+        look.y + 3.5 + air * 0.04,
+        look.z + (-275 - p.z) * 0.43 + 3.4,
+      )
+      if (!this.filming) {
+        this.focus.copy(look)
+        this.filming = true
+      }
+      this.focus.lerp(look, 1 - Math.exp(-dt * 16))
+      camera.position.lerp(side, 1 - Math.exp(-dt * 8.7))
+      this.yaw = Math.atan2(this.focus.x - camera.position.x, camera.position.z - this.focus.z)
+      camera.fov = damp(camera.fov, 48 + Math.min(9, p.speed * 0.27), 6, dt)
+      camera.updateProjectionMatrix()
+      camera.lookAt(this.focus)
+      camera.rotateZ(0.026 * Math.sin(p.pitch))
+      camera.updateMatrixWorld()
+      this.first = false
+      return
+    }
+    if (this.filming) {
+      this.filming = false
+      this.yaw = p.yaw
+      this.first = true
+    }
     this.since -= dt
     if (
       p.riding &&
@@ -453,6 +522,7 @@ export class View {
   async warmFrame() {
     const renderer = this.renderer
     await renderer.compileAsync(this.scene, this.camera)
+    await this.portrait()
     this.commitSize()
     renderer.shadowMap.needsUpdate = true
     this.renderStreet(this.camera)
@@ -501,6 +571,8 @@ export class View {
         const a = prev[key] ?? current[key] ?? 0
         pose[key] = a + ((current[key] ?? a) - a) * blend
       }
+      if (prev.skating && current.skating)
+        pose.spin = prev.spin + angle(current.spin - prev.spin) * blend
       pose.yaw = prev.yaw + angle(current.yaw - prev.yaw) * blend
       g.p = pose
     }
@@ -526,6 +598,7 @@ export class View {
       return this.warmFrame()
     }
 
+    this.portrait()
     shadow.needsUpdate = refresh
     this.renderStreet(this.camera)
     g.p = current

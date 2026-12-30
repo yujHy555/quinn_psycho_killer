@@ -25,6 +25,13 @@ function strip(g, material, x, y, width, height, start, end, base = null) {
   geo.computeVertexNormals()
   mesh(g, geo, material, 0, 0, 0)
 }
+export function* bridgeLights() {
+  for (const side of [-1, 1])
+    for (let at = 113; at < 464; at += 23) {
+      const z = at === 297 || at === 389 ? at + 5 : at
+      yield { x: viaduct(z), y: deckY(z), z, side }
+    }
+}
 export function approach(root, dashes) {
   const g = group(root)
   const grass = m.lawn.clone()
@@ -45,10 +52,8 @@ export function approach(root, dashes) {
     strip(g, grass, side * 15.5, 0.057, 12, 0.034, 114, 176.6)
     for (let z = 105; z < 470; z += 2)
       box(g, '#444950', viaduct(z) + side * 7.84, deckY(z) + 0.63, z, 0.081, 1.12, 0.11)
-    for (let at = 113; at < 464; at += 23) {
-      const z = at === 297 || at === 389 ? at + 5 : at
-      const x = viaduct(z),
-        y = deckY(z)
+    for (const { x, y, z, side: edge } of bridgeLights()) {
+      if (edge !== side) continue
       stick(
         g,
         m.pole,

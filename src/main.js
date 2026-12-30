@@ -1,4 +1,5 @@
 import './style.css'
+import { hillX, pipe, bounds } from './hill.js'
 import { FrameMeter, LiveFPS } from './meter.js'
 import { asset } from './asset.js'
 import { parts, extras, equip, cost } from './workshop.js'
@@ -267,6 +268,12 @@ function open(k) {
       btn('taxi', 'Taxi roof') +
       btn('reset', 'De Korte') +
       '</div>' +
+      '<div class="buttons">' +
+      btn('hill', 'Wits Hill') +
+      btn('skate', 'Skate park') +
+      btn('empire', 'Empire descent') +
+      btn('gallery', 'Braam Gallery') +
+      '</div>' +
       btn('title', 'Main menu') +
       '</section>'
     return
@@ -305,16 +312,34 @@ function open(k) {
     return
   }
   if (k === 'map') {
+    northMap = game.p.z < -106
     panel.innerHTML =
       '<section class="board atlas"><h1>Braamfontein</h1><canvas id="atlas" width="1320" height="1020"></canvas><div>Tap a street to set a waypoint　·　Gold fish　·　Blue carts</div><div class="buttons">' +
       btn('back', icon('back') + ' Back') +
       btn('clear', 'Clear pin') +
       btn('bridge', 'Mark bridge') +
+      btn('northMap', northMap ? 'City centre' : 'Wits & Empire') +
       '</div><a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></section>'
     const el = $('#atlas')
     map(el, true)
+    panel.querySelector('[data-do=northMap]').onclick = (e) => {
+      e.stopPropagation()
+      northMap = !northMap
+      e.currentTarget.textContent = northMap ? 'City centre' : 'Wits & Empire'
+      map(el, true)
+    }
     el.onclick = (e) => {
       const box = el.getBoundingClientRect()
+      if (northMap) {
+        const z = clamp(
+          (((e.clientY - box.top) / box.height - 0.5) * 636 * el.height) / el.width - 315,
+          -542,
+          -101,
+        )
+        mark = { z, x: clamp(((e.clientX - box.left) / box.width - 0.5) * 636 - 107, ...bounds(z)) }
+        map(el, true)
+        return
+      }
       mark = {
         x: clamp(((e.clientX - box.left) / box.width - 0.5) * 310, -134, 129),
         z: clamp(
@@ -356,12 +381,13 @@ function action(k) {
     return
   }
   if (k === 'back') return open(origin)
-  if (['park', 'rail', 'plaza', 'downhill'].includes(k)) {
+  if (['park', 'rail', 'plaza', 'downhill', 'hill', 'skate', 'empire', 'gallery'].includes(k)) {
     game.visit(k)
     mark = null
     view.first = true
     view.since = 0
-    view.pitch = k === 'downhill' ? 0.227 : 0.234
+    if (k === 'gallery') game.clock = 1275
+    view.pitch = k === 'gallery' ? 0.092 : k === 'downhill' ? 0.227 : 0.234
     return open('drive')
   }
   if (k === 'taxi') {
@@ -476,18 +502,40 @@ document.addEventListener('click', (e) => {
 })
 $('#map').onclick = () => open('map')
 $('#hearts').innerHTML = icon('heart').repeat(3)
+let northMap = false
 function map(canvas, big = false) {
   const c = canvas.getContext('2d'),
     w = canvas.width,
     h = canvas.height,
     p = game.p,
-    s = big ? w / 310 : w / 128
+    s = big ? w / (northMap ? 636 : 310) : w / 128
   c.setTransform(1, 0, 0, 1, 0, 0)
   c.fillStyle = '#f8ddb2'
   c.fillRect(0, 0, w, h)
   c.translate(w / 2, h / 2)
   c.scale(s, s)
   if (!big) c.translate(-p.x, -p.z)
+  else if (northMap) c.translate(107, 315)
+  if (!big || northMap) {
+    c.fillStyle = '#afbd7f'
+    c.fillRect(-114, -315, 75, 79)
+    c.fillStyle = '#a1735d'
+    c.fillRect(-169, -298, 26, 46)
+    c.fillStyle = '#b67639'
+    c.fillRect(pipe.x - 15, pipe.z - 18, 30, 36)
+    c.save()
+    c.beginPath()
+    for (let z = -92; z >= -536; z -= 2) c.lineTo(hillX(z), z)
+    c.moveTo(-173, -536)
+    c.lineTo(-23, -536)
+    c.strokeStyle = '#b28a72'
+    c.lineWidth = 19
+    c.stroke()
+    c.strokeStyle = '#fff0d0'
+    c.lineWidth = 15
+    c.stroke()
+    c.restore()
+  }
   c.lineWidth = 1
   for (let r of game.city.blocks) {
     c.strokeStyle = '#694231'
@@ -555,12 +603,23 @@ function map(canvas, big = false) {
       c.fillText(t, 0, 0)
       c.restore()
     }
-    X.forEach((x, i) => text(columns[i], x, 35, -Math.PI / 2))
-    Z.forEach((z, i) => text(rows[i], 56, z))
-    text('Roof stairs ↑', -79, -14)
-    text('Fountain Square', 58.5, 68)
-    text('↓  Nelson Mandela Bridge', -106, 111)
-    text('N ↑', 142, -109)
+    if (northMap) {
+      c.font = '900 11px "Nunito Sans"'
+      text('Wits University', -222, -275)
+      text('Summit Skate Park', 32, -275)
+      text('Yale Rd', -170, -173)
+      text('Empire Rd', -98, -552)
+      text('↓ Braamfontein', -124, -88)
+      text('N ↑', 149, -510)
+    } else {
+      X.forEach((x, i) => text(columns[i], x, 35, -Math.PI / 2))
+      Z.forEach((z, i) => text(rows[i], 56, z))
+      text('Roof stairs ↑', -79, -14)
+      text('Fountain Square', 58.5, 68)
+      text('↓  Nelson Mandela Bridge', -106, 111)
+      text('N ↑', 142, -109)
+      text('↑ Wits & Empire', -121, -107)
+    }
   }
   function pin(o, col) {
     if (o.z > 103 && big) o = { x: -122, z: 103 }
@@ -598,14 +657,19 @@ function update() {
   hudTime = game.time
   let p = game.p
   $('#energy div').style.transform = 'scaleX(' + p.boost + ')'
-  $('#objective').textContent =
-    p.y > 8
-      ? 'Rooftop Run'
-      : !p.riding
-        ? 'On Foot'
-        : p.z > 103 && p.z < 236.5
-          ? 'Bertha Descent'
-          : 'Street Cruise'
+  $('#objective').textContent = p.skating
+    ? 'Summit · ' + (p.flips || 0) + ' flips'
+    : p.z < -103
+      ? p.z < -315
+        ? 'Empire Run'
+        : 'Wits Hill'
+      : p.y > 8
+        ? 'Rooftop Run'
+        : !p.riding
+          ? 'On Foot'
+          : p.z > 103 && p.z < 236.5
+            ? 'Bertha Descent'
+            : 'Street Cruise'
   $('#counter').innerHTML = icon('fish') + ' ' + game.profile.fish + '　' + street(p.x, p.z)
   $('#speed').style.setProperty('--velocity', Math.min(100, p.speed * 3.6) + '%')
   $('#speed').innerHTML =
@@ -634,22 +698,59 @@ function update() {
       }
     }
   }
-  $('#waypoint').hidden = !dest
+  $('#waypoint').hidden = !dest || !!p.skating
   if (dest) {
     let yaw = angle(Math.atan2(dest.x - p.x, p.z - dest.z) - view.yaw)
     $('#waypoint').style.left = 50 + clamp(yaw * 37, -50, 50) + '%'
     $('#waypoint label').textContent = Math.ceil(dist(dest, p)) + ' m'
   }
-  $('#context').textContent =
-    p.y < 0.6 && p.x > -95 && p.x < -84 && p.z < -0.2
-      ? 'Roof stairs on the left  ·  Walk or drive up'
-      : p.floor?.kind === 'stairs'
-        ? 'Follow the steps, then turn left'
-        : !p.riding && game.closest
-          ? 'Jump in or press ' +
-            (input.mode === 'Gamepad' ? 'Y' : input.mode === 'Touch' ? '▶' : 'E')
+  $('#context').textContent = p.skating
+    ? p.exitSide
+      ? 'Exiting on the flat'
+      : p.flight && p.flipStart === null
+        ? 'Flip now'
+        : p.flight
+          ? 'Air flip'
           : ''
-  if (prev !== p.riding || dirty) {
+    : p.riding && Math.abs(p.z - pipe.z) < 7 && Math.abs(p.x - pipe.x) < 30
+      ? 'Drive onto the wood to skate'
+      : p.y < 0.6 && p.x > -95 && p.x < -84 && p.z < -0.2
+        ? 'Roof stairs on the left  ·  Walk or drive up'
+        : p.floor?.kind === 'stairs'
+          ? 'Follow the steps, then turn left'
+          : !p.riding && game.closest
+            ? 'Jump in or press ' +
+              (input.mode === 'Gamepad' ? 'Y' : input.mode === 'Touch' ? '▶' : 'E')
+            : ''
+  if (p.skating) {
+    if (!dirty && prev === 'pipe') {
+      map($('#map canvas'))
+      return
+    }
+    $('#moves').innerHTML = (
+      input.mode === 'Gamepad'
+        ? [
+            ['Pump', 'RT'],
+            ['Air flip', 'A'],
+            ['Ride out', 'L ← →'],
+          ]
+        : input.mode === 'Touch'
+          ? [
+              ['Pump', '↑'],
+              ['Flip', 'Jump'],
+              ['Exit', '← →'],
+            ]
+          : [
+              ['Pump', 'W'],
+              ['Air flip', 'SPACE'],
+              ['Ride out', 'A / D'],
+            ]
+    )
+      .map(([a, b]) => '<div>' + a + '<kbd>' + b + '</kbd></div>')
+      .join('')
+    prev = 'pipe'
+    dirty = false
+  } else if (prev !== p.riding || dirty) {
     const keys =
       input.mode === 'Gamepad'
         ? [p.riding ? 'RT / LT + L' : 'L', 'A', 'X', 'RB', 'B', 'Y']
@@ -723,7 +824,7 @@ async function boot() {
   const progress = async (text) => {
     if (text) {
       $('#loader small').textContent = text
-      $('#loader').style.setProperty('--stage', Math.min(1, ++stage / 13))
+      $('#loader').style.setProperty('--stage', Math.min(1, ++stage / 14))
     } else if (performance.now() - stamp < 24) return
     stamp = performance.now()
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))

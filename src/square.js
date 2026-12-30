@@ -35,13 +35,13 @@ export function parkLayout(city) {
         { u, v, side },
       )
       city.prop(
-        'lamp',
+        'parkLamp',
         x + u * 14 + v * 5 * side,
         z + v * 14 - u * 5 * side,
         0.28,
         0.28,
         0.15,
-        7,
+        4.48,
         'metal',
         { radius: 0.14, sign: v ? -v * side : u, across: !v },
       )
@@ -119,6 +119,15 @@ export function neighbourhood(city) {
       }
     }
   }
+  for (const a of city.solids.filter((a) => a.kind === 'lawn')) {
+    for (const s of [-1, 1])
+      for (const v of [-1, 1]) {
+        const x = a.x + s * 14,
+          z = a.z + v * 10
+        if (!city.solids.some((b) => b.kind === 'trunk' && Math.hypot(x - b.x, z - b.z) < 1.15))
+          solid('pathLight', x, z, 0.2, 0.2, a.top, a.top + 0.77, 'metal', { radius: 0.1 })
+      }
+  }
   city.medians = []
   for (const [x, z] of [
     [-122, 43],
@@ -134,7 +143,9 @@ export function neighbourhood(city) {
     if (b.escape || b.d === 14) continue
     const z = b.z + b.sign * (b.d * 0.5 + 2.83)
     for (const k of [-1, 1]) {
-      const x = b.x + k * (b.w / 2 - 2.02)
+      // Keep the full width of the Juta Street gallery visible from the kerb.
+      const outsideGallery = k === -1 && Math.abs(b.x + 73.825) < 0.1 && Math.abs(z - 83.13) < 0.1
+      const x = b.x + k * (b.w / 2 - 2.02) - (outsideGallery ? 2.68 : 0)
       if (
         city.solids.some(
           (a) =>

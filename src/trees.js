@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { hillX, hillY } from './hill.js'
 import { square, elevation, viaduct, deckY, grade } from './layout.js'
 import { V, group, mesh, bake, tex, box } from './art.js'
 import { finish as m } from './materials.js'
@@ -31,7 +32,7 @@ function foliageMap() {
           d = rand() * 15
         const u = (x + d * Math.sin(a) + 512) % 512,
           v = (y + d * Math.cos(a) + 256) % 256
-        const l = Math.min(255, Math.round(value + rand() * 62 - 19 + (y - v) * 1.2))
+        const l = Math.min(255, Math.round(value + rand() * 62 - 19 + -d * Math.cos(a) * 1.2))
         c.fillStyle = 'rgb(' + l + ',' + l + ',' + l + ')'
         c.beginPath()
         const rx = rand() * 3.4 + 2.6,
@@ -45,7 +46,7 @@ function foliageMap() {
       }
     }
   })
-  map.repeat.set(2.4, 2.4)
+  map.repeat.set(2, 2)
   map.wrapS = map.wrapT = T.RepeatWrapping
   return map
 }
@@ -186,6 +187,36 @@ export function trees(scene, game, shrubs, camera) {
         scale: 0.93 + 0.38 * Math.sin(1.18 * i + side) ** 2,
       })
     }
+  // Shade the gardens behind the walls, clear of the gate tracks.
+  for (const s of [-1, 1])
+    for (const [a, b] of [
+      [-528, -315],
+      [-236, -133],
+    ]) {
+      for (let i = 0; a + 6 + i * 11 < b; i++) {
+        const z = a + 6 + i * 11 + 2 * Math.sin(3.29 * i + s)
+        verges.push({
+          kind: 'trunk',
+          x: hillX(z) + s * (13.8 + 4 * Math.sin(i * 2.21) ** 2),
+          z,
+          base: hillY(z) - 0.12,
+          bloom: (i + s + 3) % 4 < 2,
+          scale: 1.11 + 0.52 * Math.cos(i + s) ** 2,
+        })
+      }
+    }
+  for (const s of [-1, 1])
+    for (let i = 0; i < 9; i++) {
+      const z = -558 - 7 * Math.cos(i * 2.5)
+      verges.push({
+        kind: 'trunk',
+        x: -98 + s * (5 + i * 8.5),
+        z,
+        base: -20.1,
+        scale: 1.08 + 0.4 * Math.sin(i) ** 2,
+        bloom: i % 3 === 0,
+      })
+    }
   for (const t of [...game.city.solids, ...verges]) {
     if (t.kind !== 'trunk' && t.kind !== 'tree') continue
     const { x, z, base: y, bloom } = t,
@@ -314,19 +345,43 @@ export function trees(scene, game, shrubs, camera) {
   }
   const wind = { value: 0 }
   const base = new T.MeshLambertMaterial({ map: foliageMap(), vertexColors: true })
+  // Blend projections in local crown space. This avoids a longitude seam
+  // and pinching at the top without adding geometry to any canopy.
   base.onBeforeCompile = (s) => {
     s.uniforms.wind = wind
     s.vertexShader =
-      'uniform float wind;\n' +
+      'uniform float wind; varying vec3 crown; varying vec3 localAxis;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `
-     #include <begin_vertex>
-     vec3 seed=instanceMatrix[3].xyz;
-     transformed.x+=.018*sin(wind+seed.x*.81+seed.z)*(position.y+.82);
-     transformed.z+=.012*cos(wind*.75+seed.z)*(position.y+.72);
-    `,
+        #include <begin_vertex>
+        vec3 seed=instanceMatrix[3].xyz;
+        localAxis=position;
+        crown=position*vec3(.55,1.1,.55)+fract(seed*.157);
+        transformed.x+=.018*sin(wind+seed.x*.81+seed.z)*(position.y+.82);
+        transformed.z+=.012*cos(wind*.75+seed.z)*(position.y+.72);`,
       )
+    s.fragmentShader =
+      'varying vec3 crown; varying vec3 localAxis;\n' +
+      s.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
+      vec3 weights=localAxis*localAxis;
+      weights*=weights;
+      weights/=max(.00001,dot(weights,vec3(1.)));
+      vec3 leaf=texture2D(map,crown.zy).rgb*weights.x+
+        texture2D(map,crown.xz*vec2(1.,2.)).rgb*weights.y+
+        texture2D(map,crown.xy).rgb*weights.z;
+      diffuseColor.rgb*=.18+leaf*.99;
+    `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+      outgoingLight+=diffuseColor.rgb*(.10+.07*max(0.,localAxis.y));
+      #include <opaque_fragment>`,
+        )
   }
   const leaves = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true })
   leaves.onBeforeCompile = (s) => {
@@ -365,6 +420,38 @@ export function trees(scene, game, shrubs, camera) {
   }
   const crowns = fleet(volume(), base, true),
     far = fleet(volume(true), base, true)
+  // Far treelines only need a single static batch of low-detail crowns.
+  // Keep them off the per-frame tree list and outside the shadow pass.
+  const ridge = new T.InstancedMesh(far.geometry, base, 380)
+  const grove = randStream(3493)
+  const plant = (x, y, z, s) => {
+    const i = ridge.count++
+    ridge.setMatrixAt(i, new T.Matrix4().makeScale(s * 1.29, s, s * 1.15).setPosition(x, y, z))
+    ridge.setColorAt(
+      i,
+      new T.Color(
+        grove() < 0.12
+          ? petals[Math.floor(grove() * petals.length)]
+          : colors[Math.floor(grove() * colors.length)],
+      ).multiplyScalar(0.52 + 0.36 * grove()),
+    )
+  }
+  ridge.count = 0
+  for (let row = 0; row < 3; row++)
+    for (let j = -26; j <= 26; j++) {
+      const x = j * 6 + grove() * 3,
+        z = -574 - 8 * row - grove() * 6
+      plant(x - 98, -19 + 3 * row + grove() * 3, z, 5 + grove() * 4.2)
+    }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 54; i++) {
+      const z = -522 + i * 3.8
+      plant(hillX(z) + side * (33 + grove() * 9), hillY(z) + 1.2, z, 3.9 + grove() * 4)
+    }
+    for (let i = 0; i < 20; i++)
+      plant((side < 0 ? -191 : -27) + grove() * 5, 28, -310 + i * 3.8, 3.4 + grove() * 4)
+  }
+  scene.add(ridge)
   const near = fleet(foliageDetail(395, 391), leaves, false, 200)
   const middle = fleet(foliageDetail(83, 555), leaves, false, 200)
   function emit(o, a) {
@@ -385,6 +472,7 @@ export function trees(scene, game, shrubs, camera) {
     dabs,
     update() {
       wind.value = game.time * 1.7
+      ridge.visible = game.p.z < -139
       const q = game.quality,
         fast = q === 'Fast',
         high = q === 'High'
@@ -408,7 +496,7 @@ export function trees(scene, game, shrubs, camera) {
       for (const obj of layers) obj.count = 0
       for (const tree of roots) {
         const d = cam.distanceToSquared(tree.center)
-        if (d > 24500) continue
+        if (d > (tree.center.z < -544 ? 55225 : 24500)) continue
         sphere.center.copy(tree.center)
         sphere.center.y += 2 * tree.s + elevation(tree.center.x, tree.center.z)
         sphere.radius = tree.s * 3.1 + 1.6 + 0.061 * Math.sqrt(d)
@@ -430,7 +518,7 @@ export function trees(scene, game, shrubs, camera) {
         const dx = cam.x - a.x,
           dz = cam.z - a.z,
           d = dx * dx + dz * dz
-        if (d > 22500) continue
+        if (d > (a.z < -544 ? 55225 : 22500)) continue
         sphere.center.set(a.x, a.y + elevation(a.x, a.z), a.z)
         sphere.radius = a.size * 1.52 + 1.52 + Math.sqrt(d) * 0.082
         const seen = clip.intersectsSphere(sphere)

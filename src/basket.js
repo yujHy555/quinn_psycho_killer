@@ -11,7 +11,19 @@ export function chassis(frame, cart, player, scaled = true) {
   )
   frame.position.set(cart.x, cart.y + (cart.heave || 0), cart.z)
   const twist = p.riding ? p.twist || 0 : 0
-  frame.rotation.set(cart.pitch || 0, -cart.yaw - twist, (cart.bank || 0) - twist * 0.38, 'YXZ')
+  // Rotate around the rider's centre of mass and return to the same axle line.
+  const spin = p.skating ? p.spin || 0 : 0
+  if (spin) {
+    const pitch = cart.pitch || 0
+    frame.position.y += 0.66 * (Math.cos(pitch) - Math.cos(pitch + spin))
+    frame.position.z += 0.66 * (Math.sin(pitch) - Math.sin(pitch + spin))
+  }
+  frame.rotation.set(
+    (cart.pitch || 0) + spin,
+    -cart.yaw - twist,
+    (cart.bank || 0) - twist * 0.38,
+    'YXZ',
+  )
 }
 export const matTop = 0.557
 export const exhaust = (side, can) =>

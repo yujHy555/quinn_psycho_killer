@@ -30,8 +30,8 @@ export class AudioEngine {
       'water',
       'dogs',
     ]
-    const tasks=[]
-    for(const key of names){
+    const tasks = []
+    for (const key of names) {
       if (this.ctx) break
       const task = this.decode(key, decoder)
       this.buffers.set(key, task)
@@ -187,9 +187,19 @@ export class AudioEngine {
       )
       a.voice.playbackRate.setTargetAtTime(rate, t, 0.12)
     }
+    let bush = false
+    if (p.speed > 0.32 && p.y < 1.07 && p.x > 7 && p.x < 111 && p.z > 7 && p.z < 84) {
+      bush = game.bushes?.some((b) => Math.abs(b.x - p.x) < 1.41 && Math.abs(b.z - p.z) < 0.82)
+    }
+    if (bush && (!this.leaves || t > this.nextLeaf)) {
+      this.rustle(3100 + 420 * Math.random(), 0.245, 0.104 + 0.006 * p.speed, 0.64)
+      this.rustle(820, 0.31, 0.108, 1.3)
+      this.nextLeaf = t + 0.21
+    }
+    this.leaves = bush
     const slip = Math.min(1, Math.abs(p.slip || 0) / 6.6)
     const skid =
-      p.grounded && p.riding && p.floor?.type === 'asphalt'
+      p.grounded && p.riding
         ? Math.min(1, p.speed / 10) *
           Math.max(p.drift * (0.42 + 0.58 * slip), p.braking && p.speed > 5 ? 0.58 : 0)
         : 0
@@ -231,7 +241,8 @@ export class AudioEngine {
   }
   wheels(p) {
     const c = this.ctx,
-      speed = p?.riding && p.grounded ? Math.min(19, p.speed) : 0
+      flying = p?.riding && !p.grounded,
+      speed = p?.riding ? Math.min(19, flying ? Math.max(8, p.speed) : p.speed) : 0
     if (!c) return
     if (!this.casters || speed < 0.12 || !this.settings.sound) {
       if (this.roll) {
@@ -256,7 +267,21 @@ export class AudioEngine {
     const { voice, filter, amp } = this.roll
     const wood = p.floor?.type === 'wood'
     const speedRatio = Math.sqrt(speed / 19)
-    voice.playbackRate.setTargetAtTime(0.52 + speedRatio * 0.94, c.currentTime, 0.075)
+    const load = Math.min(3, p.load || 0)
+    voice.playbackRate.setTargetAtTime(
+      (flying ? 1.39 : 0.52) + speedRatio * 0.94 + load * 0.083,
+      c.currentTime,
+      0.048,
+    )
+    if (flying || p.skating) {
+      filter.frequency.setTargetAtTime(flying ? 6800 : 1850 + load * 580, c.currentTime, 0.04)
+      amp.gain.setTargetAtTime(
+        (flying ? 0.35 + 0.07 * Math.min(2, p.jumps || 1) : 0.13 + 0.075 * load) * speedRatio,
+        c.currentTime,
+        0.041,
+      )
+      return
+    }
     filter.frequency.setTargetAtTime(
       (wood ? 900 : 1750) + speedRatio * (wood ? 2400 : 5450),
       c.currentTime,
@@ -326,7 +351,24 @@ export class AudioEngine {
       case 'boost':
         this.rustle(510, 0.22, 0.075, 0.45)
         break
+      case 'coping':
+        this.oneShot('wheels', 0.23, 1.85)
+        this.tone(1050, 502, 0.14, 0.074)
+        this.rustle(3350, 0.18, 0.13, 0.65)
+        break
+      case 'flip':
+        this.rustle(650, 0.46, 0.275, 0.85)
+        this.rustle(2420, 0.38, 0.11, 1.1)
+        break
+      case 'reentry':
+        this.oneShot('wheels', 0.29, 1.25)
+        this.tone(184, 61, 0.26, 0.115)
+        this.rustle(780, 0.2, 0.186, 0.63)
+        break
       case 'ramp':
+        this.oneShot('wheels', 0.25, 1.36)
+        this.tone(182, 87, 0.19, 0.13)
+        this.tone(645, 423, 0.106, 0.045, 0.038)
         this.rustle(845, 0.54, 0.27, 0.53)
         break
       case 'wheelJoint': {
@@ -360,6 +402,10 @@ export class AudioEngine {
           crystal: [995, 2700, 0.195, 4],
         }[value] || [120, 500, 0.15, 2]
         let v = key === 'land' ? 2.05 : key === 'impact' ? 2.6 : 1
+        if (key === 'step') {
+          this.oneShot('paw', 0.052, pitch * 1.13)
+          v = 0.28
+        }
         this.rustle(noise * pitch, len, 0.123 * v, q)
         this.tone(hz * pitch, hz * (q > 2 ? 0.94 : 0.52) * pitch, len, 0.064 * v)
         if (value === 'wood') this.tone(88 * pitch, 63, 0.17, 0.08 * v)

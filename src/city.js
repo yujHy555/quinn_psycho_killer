@@ -1,3 +1,5 @@
+import { isGallery } from './gallery.js'
+import { tenants } from './tenants.js'
 import { directory } from './tenants.js'
 import { windowDisplay, fascia, shopMaterials } from './shops.js'
 import { perimeter } from './frontage.js'
@@ -8,6 +10,8 @@ import { headlights } from './lighting.js'
 import { adMaterials, wallBoard } from './transit.js'
 import { visibility } from './visibility.js'
 import { artwork, wiring } from './streetArt.js'
+import { campusArt } from './campus.js'
+import { lamps, bunting, butterflies } from './parks.js'
 import { garden } from './garden.js'
 import { urban } from './publicSpace.js'
 import { avenue } from './avenue.js'
@@ -296,7 +300,8 @@ function house(root, b, lease) {
     // A recessed, glazed door with transom, brass pull and display windows.
     const firstFlight = b.escape && left < -3
     const tenant = lease(b.x + s * x, b.z + s * z, firstFlight ? 32 : seed)
-    windowDisplay(g, tenant, x - 0.55, 1.44, z + 0.068, ww - 1.12, 1.85)
+    const gallery = isGallery(tenants[tenant][0], b.x + s * (x - 0.55), b.z + s * (z + 0.068))
+    windowDisplay(g, tenant, x - 0.55, 1.44, z + 0.068, ww - 1.12, 1.85, gallery)
     plane(g, m.glass[seed % 5], x, 2.61, z + 0.061, ww - 0.08, 0.31, 0)
     plane(g, m.windows[seed % m.windows.length], entry, 1.446, z + 0.054, 1.08, 2.55, 0)
     for (let a of [x - ww * 0.5, entry - 0.55, entry + 0.55])
@@ -723,9 +728,14 @@ export async function cityArt(scene, game, camera, progress) {
       shade.rotation.y = -Math.atan2(v.z, v.x)
     })
   }
+  await progress('Building Wits and Summit Park…')
+  animated.push(campusArt(root, game))
   await progress('Planting the parks…')
   animated.push(
     garden(root, game, camera),
+    lamps(root, game),
+    bunting(root, game),
+    butterflies(root, game),
     urban(root, game),
     avenue(root, game),
     signals(root, game),

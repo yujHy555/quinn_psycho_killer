@@ -1,3 +1,4 @@
+import { hillY, slope } from './hill.js'
 // Local metres. De Korte & De Beer is (0,0). See docs/streets.json for
 // measured offsets. Dual carriageways use the midpoint of both lanes.
 export const X = [-122, 0, 117],
@@ -15,6 +16,7 @@ export function deckY(z) {
   return -yardDrop * t * t * (3 - 2 * t)
 }
 export function grade(z) {
+  if (z < -113) return slope(z)
   if (z <= 114 || z >= 236.5) return 0
   const t = (z - 114) / 122.5
   return (-6 * yardDrop * t * (1 - t)) / 122.5
@@ -29,6 +31,9 @@ export function viaduct(z) {
 }
 export const tangent = (z) => (viaduct(z + 0.05) - viaduct(z - 0.05)) / 0.1
 export function street(x, z) {
+  if (z <= -528) return 'Empire Rd'
+  if (z < -100)
+    return z < -236 && z > -315 ? (x > -112 ? 'Summit Park' : 'Wits University') : 'Yale Rd'
   if (z > 102) return z >= 236 ? 'Nelson Mandela Bridge' : 'Bertha St'
   let best = Infinity,
     name
@@ -74,6 +79,7 @@ export const roughness = (x, z) =>
     Math.max(0, Math.min(z > 95 ? 113 - z : 95, Math.abs(x - 53) - 34, Math.abs(x + 55) - 11) / 7),
   )
 export function asphalt(x, z) {
+  if (z <= -113.5) return hillY(z)
   if (z >= 105) return deckY(z)
   let h =
     0.009 * Math.sin(2.3 * x + z) * Math.sin(2.24 * z - x) + 0.006 * Math.sin(4.2 * x + 3.7 * z)
@@ -455,7 +461,8 @@ export function district() {
   const gate = (x, z, ew, length = 14) =>
     prop('barrier', x, z, ew ? 0.72 : length, ew ? length : 0.72, deckY(z), deckY(z) + 1.12)
   for (let x of [-135.45, 130.45]) gate(x, 1.5, true, 204)
-  gate(-2.5, -100.45, false, 265.16)
+  gate(-133.25, -100.45, false, 3.5)
+  gate(8.75, -100.45, false, 242.5)
   gate(8.29, 103.45, false, 243.58)
   gate(-132.265, 103.45, false, 5.63)
 

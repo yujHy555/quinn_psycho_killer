@@ -81,6 +81,7 @@ export async function player(root, game, sky) {
        vec2 iris=(uv-vec2(.18,.052))*vec2(1.16,.942);
        float rad=length(iris);
        vec3 jade=mix(vec3(.009,.104,.092),vec3(.27,.91,.63),smoothstep(-.51,.54,iris.y));
+       jade+=vec3(.005,.42,.52)*exp(-48.*pow(abs(rad-.43),2.));
        jade=mix(jade,vec3(.01,.023,.018),smoothstep(.49,.615,rad));
        paint=mix(paint,jade,1.-smoothstep(.58-aa,.61+aa,rad));
        paint=mix(paint,vec3(.009,.007,.015),1.-smoothstep(.34-aa,.36+aa,length(iris*vec2(1.43,.83))));
@@ -97,7 +98,7 @@ export async function player(root, game, sky) {
      float edge=clamp(dot(normalize(vViewPosition),normal),0.,1.);
      outgoingLight+=vec3(1.,.6,.14)*pow(1.-edge,3.)*max(normal.y,0.)*.7;
      outgoingLight*=mix(.38,1.,smoothstep(.04,.35,edge));
-     outgoingLight=mix(outgoingLight,paint*(.76+.25*edge),eyeMask);
+     outgoingLight=mix(outgoingLight,paint*(.90+.29*edge),eyeMask);
      #include <opaque_fragment>`,
         )
   }
@@ -106,6 +107,8 @@ export async function player(root, game, sky) {
   fur.castShadow = true
   fur.receiveShadow = false
   fur.material.emissive.setRGB(0.014, 0.006, 0.002)
+  let phase = 0,
+    excitement = 0
   const tail = ['tail_1', 'tail_2', 'tail_3', 'tail_4'].map((name) => {
     const bone = model.getObjectByName(name)
     return { bone, raw: bone.quaternion.clone(), smooth: bone.quaternion.clone() }
@@ -182,10 +185,11 @@ export async function player(root, game, sky) {
       if (p.jump < 0.9 && current !== 'Fall') play('Jump', 0.94)
       else play('Fall')
     } else if (p.meow > 0.2) play('Bark', 1.8)
-    else if (p.sneak) play('Sneak', pace * 0.94)
-    else if (p.speed > (current === 'Run' ? 5.9 : 6.3)) play('Run', pace / 5.6)
-    else if (p.speed > (current === 'Trot' ? 2.38 : 2.6)) play('Trot', pace / 3.3)
-    else if (p.speed > 0.21) play('Walk', pace / 1.67)
+    // Cadence follows measured stance-phase velocity in the scaled GLB.
+    else if (p.sneak) play('Sneak', Math.min(5.3, pace / 0.218))
+    else if (p.speed > (current === 'Run' ? 1.94 : 2.26)) play('Run', pace / 2.09)
+    else if (p.speed > (current === 'Trot' ? 0.82 : 1.03)) play('Trot', pace / 0.67)
+    else if (p.speed > 0.12) play('Walk', pace / 0.359)
     else play('Idle')
     head.rotation.x += lastLift
     // Restore the authored pose before each mixer pass so damping cannot
@@ -193,15 +197,28 @@ export async function player(root, game, sky) {
     for (const t of tail) t.bone.quaternion.copy(t.raw)
     mixer.update(dt)
     const amount = 1 - Math.exp(-dt * (p.riding ? 19 : 32))
-    for (const t of tail) {
+    excitement = damp(
+      excitement,
+      clamp(
+        p.speed / (p.riding ? 25 : 8) + (p.grounded ? 0 : 0.22 + (0.53 * Math.abs(p.vy)) / 12),
+        0,
+        1.35,
+      ),
+      7,
+      dt,
+    )
+    phase = (phase + dt * TAU * (0.39 + 1.78 * excitement)) % TAU
+    for (const [j, t] of tail.entries()) {
       t.raw.copy(t.bone.quaternion)
       t.bone.quaternion.copy(t.smooth.slerp(t.raw, amount))
+      t.bone.rotateZ(Math.sin(phase - j * 0.66) * (0.072 + 0.102 * excitement))
+      t.bone.rotateX(Math.cos(phase * 0.99 - j * 0.72) * 0.046 * excitement)
     }
     for (let { ear, scale } of ears) ear.scale.copy(scale).multiplyScalar(p.riding ? 0.56 : 1)
     lastLift = p.riding ? 0.195 : p.grounded ? 0.163 : 0
     head.rotation.x -= lastLift
     stance.plant(dt)
-    footprints()
+    footprints(current, act[current].time / act[current].getClip().duration)
     gear()
     coat.value.set(coats[game.profile.coat])
     cloth(dt)

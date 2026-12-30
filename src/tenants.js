@@ -1,5 +1,5 @@
-// Tenant name and photograph index live together. The two display sheets
-// and one fascia sheet batch across every shop in a street block.
+// Tenant order selects the room in the four display atlases. The second
+// number groups related businesses for neighbourhood variety.
 export const tenants = [
   ['KOTA CORNER', 10],
   ['BRAAM BIKES', 9],

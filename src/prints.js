@@ -31,7 +31,7 @@ export function pawTrail(scene, game, model) {
     (name, i) => ({
       bone: model.getObjectByName(name),
       front: i < 2,
-      raised: true,
+
       last: -1,
       position: V(),
     }),
@@ -77,7 +77,7 @@ export function pawTrail(scene, game, model) {
   let index = 0
   function drop(f, at, p) {
     const { x, z } = at,
-      { floor, h } = game.floorAt(x, z, p.y)
+      { floor, h } = game.floorAt(x, z, p.y + 0.16)
     if (!floor || floor.body || floor.kind === 'taxi' || Math.abs(h - p.y) > 0.24) return
     const mark = slots[index]
     Object.assign(mark, {
@@ -102,26 +102,36 @@ export function pawTrail(scene, game, model) {
     }
     index = (index + 1) % count
   }
-  return () => {
+  // Normalised touchdown phases measured on the four individual GLB tracks.
+  const phases = {
+    Walk: [0.87, 0.46, 0.89, 0.34],
+    Trot: [0, 0.54, 0.58, 0.13],
+    Run: [0.055, 0.195, 0.708, 0.558],
+    Sneak: [0.79, 0.29, 0.7, 0.22],
+  }
+  let gait = '',
+    prior = 0
+  return (clip, phase) => {
     const p = game.p,
       t = game.time
     const walking = p.grounded && p.speed > 0.22 && !p.attack && !p.riding && !p.tube
-    if (walking) model.updateWorldMatrix(true, true)
-    for (const f of feet) {
-      if (!walking) {
-        f.raised = true
-        continue
-      }
-      const a = f.position.setFromMatrixPosition(f.bone.matrixWorld)
-      const elevation = a.y - game.floorAt(a.x, a.z, p.y + 0.17).h - 0.026
-      const limit = f.front ? 0.031 : p.speed > 6.3 ? 0.094 : 0.035
-      if (elevation > limit + 0.007) f.raised = true
-      else if (f.raised && elevation <= limit && t - f.last > 0.19) {
+    if (walking && phases[clip]) {
+      model.updateWorldMatrix(true, true)
+      const span = gait === clip ? (phase - prior + 1) % 1 : phase
+      for (let j = 0; j < feet.length; j++) {
+        const f = feet[j]
+        if ((phase - phases[clip][j] + 1) % 1 > span || t - f.last < 0.095) continue
+        const a = f.position.setFromMatrixPosition(f.bone.matrixWorld)
         drop(f, a, p)
+        game.send(
+          p.floor.kind === 'taxi' ? 'taxiStep' : 'step',
+          p.floor.kind === 'taxi' ? p.speed / 8 : p.floor.type,
+        )
         f.last = t
-        f.raised = false
       }
-    }
+      gait = clip
+      prior = phase
+    } else gait = ''
     let n = 0
     for (const mark of slots) {
       const { time, floor, h, yaw, size } = mark,
@@ -130,7 +140,7 @@ export function pawTrail(scene, game, model) {
       let { x, z } = mark,
         y = h
       normal.copy(up)
-      if (floor.kind === 'road' && z > 114) normal.set(0, 1, -grade(z)).normalize()
+      if (floor.kind === 'road' && (z > 114 || z < -113)) normal.set(0, 1, -grade(z)).normalize()
       if (floor.kind === 'bridge') {
         const a = floor.points[mark.j],
           b = floor.points[mark.j + 1]
