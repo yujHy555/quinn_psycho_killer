@@ -2,7 +2,7 @@ import { chassis, matTop } from './basket.js'
 import { headwear, coats } from './kit.js'
 import { reflectSky } from './lighting.js'
 import { regalia, timepiece } from './chronometer.js'
-import { footing } from './stance.js'
+import { footing, syncSkin } from './stance.js'
 import { pawTrail } from './prints.js'
 import { asset } from './asset.js'
 import * as T from 'three'
@@ -51,6 +51,7 @@ export async function player(root, game, sky) {
   const mixer = new T.AnimationMixer(model)
   const act = Object.fromEntries(glb.animations.map((clip) => [clip.name, mixer.clipAction(clip)]))
   const fur = model.getObjectByName('Carrot')
+  syncSkin(fur)
   fur.material = fur.material.clone()
   fur.material.color.set('#ffffff')
   fur.material.map.anisotropy = 8

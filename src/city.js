@@ -39,7 +39,8 @@ import {
 } from './art.js'
 import { finish as m, lampLens } from './materials.js'
 import { plank } from './timber.js'
-import { X, Z, columns, rows, asphalt, viaduct, pits } from './layout.js'
+import { X, Z, columns, rows, asphalt, viaduct } from './layout.js'
+import { roadbed } from './roadbed.js'
 import { makeBridge, cord } from './bridge.js'
 import { minibus } from './taxi.js'
 import { light } from './traffic.js'
@@ -384,27 +385,6 @@ function ramp(root, r, i) {
   }
 }
 function roads(g, city, dashes) {
-  const slab = new T.PlaneGeometry(309, 227, 97, 72).rotateX(-Math.PI / 2),
-    p = slab.attributes.position,
-    uv = slab.attributes.uv
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      z = p.getZ(i)
-    p.setY(i, asphalt(x, z))
-    uv.setXY(i, x / 6.34, z / 6.34)
-  }
-  slab.computeVertexNormals()
-  mesh(g, slab, m.road, 0, 0, 0).castShadow = false
-  for (let a of pits) {
-    const geo = new T.CircleGeometry(1, 48, 0, Math.PI * 2).rotateX(-Math.PI / 2),
-      pos = geo.attributes.position
-    for (let i = 0; i < pos.count; i++) {
-      let x = a.x + pos.getX(i) * a.w * (0.94 + 0.095 * Math.sin(i * 17)),
-        z = a.z + pos.getZ(i) * a.d * (0.94 + 0.071 * Math.cos(i * 3))
-      pos.setXYZ(i, x, i === 0 ? -0.079 : 0.028, z)
-    }
-    mesh(g, geo, m.patch, 0, 0, 0)
-  }
   for (let b of city.blocks) paving(g, b)
   for (const mark of dashes)
     if (!mark.bridge) stripe(g, mark.ew, mark.lane, 0, mark.station, 0.12, 2.27, m.ivory)
@@ -564,7 +544,6 @@ function assets() {
     ),
   )
   m.tank = new T.MeshStandardMaterial({ map: m.zinc.map, color: '#363948', roughness: 0.47 })
-  m.patch = new T.MeshStandardMaterial({ map: m.road.map, color: '#746359' })
   m.lamp = lampLens(false)
   m.chevron = label('❮  ❮  ❮  ❮', '#b03921')
   m.cord = cord()
@@ -572,8 +551,8 @@ function assets() {
 function horizon(root, lease) {
   const curb = group(root)
   perimeter(curb, lease)
-  // Retaining face beneath the uninterrupted city slab.
-  box(curb, m.kerb, 0, -13.22, 0, 308.98, 26.38, 226.99)
+  // Keep the concrete cap below the deepest depression and the base at -26.41.
+  box(curb, m.kerb, 0, -13.38, 0, 308.98, 26.06, 226.99)
   batch(curb)
   const shoulder = m.road.clone()
   shoulder.color.set('#908276')
@@ -593,9 +572,11 @@ export function cityArt(scene, game, camera) {
   assets()
   surfaces()
   fixtureMaterials()
-  animated.push(
-    headlights([m.road, m.ivory, m.yellow, m.pavers, m.patch, m.square_cobblestone], game),
-  )
+  // Preserve shared vertices and smooth normals when the other streets are batched.
+  const tar = m.road.clone()
+  tar.vertexColors = true
+  mesh(root, roadbed(tar.userData.meters), tar, 0, 0, 0).castShadow = false
+  animated.push(headlights([m.road, m.ivory, m.yellow, m.pavers, tar, m.square_cobblestone], game))
   const lease = directory()
   horizon(scene, lease)
   const dashes = lanes(city)

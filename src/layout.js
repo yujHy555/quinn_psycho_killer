@@ -45,9 +45,25 @@ export function street(x, z) {
   return name
 }
 export const pits = [
-  { x: 0.9, z: -32, w: 1.7, d: 1.36 },
-  { x: -28, z: 1.6, w: 1.9, d: 1.36 },
+  { x: 1.38, z: -32, w: 1.06, d: 0.81, depth: 0.154 },
+  { x: -28, z: 1.6, w: 1.19, d: 0.85, depth: 0.171 },
 ]
+// The same chipped outline drives tyre contact, road height and colour.
+// Reject distant wheel samples before doing any trigonometry.
+export function pitRadius(pit, x, z) {
+  const u = (x - pit.x) / pit.w,
+    v = (z - pit.z) / pit.d
+  const r2 = u * u + v * v
+  if (r2 > 2.25) return Infinity
+  const angle = Math.atan2(v, u)
+  return (
+    Math.sqrt(r2) /
+    (1 +
+      0.094 * Math.sin(3 * angle + pit.x) +
+      0.063 * Math.cos(7 * angle + pit.z) +
+      0.043 * Math.sin(13 * angle + x))
+  )
+}
 // Least-squares grade over the sampled neighbourhood, in metres per metre.
 export const slopeX = 0.04738,
   slopeZ = -0.02862
@@ -62,8 +78,11 @@ export function asphalt(x, z) {
   let h =
     0.009 * Math.sin(2.3 * x + z) * Math.sin(2.24 * z - x) + 0.006 * Math.sin(4.2 * x + 3.7 * z)
   for (let a of pits) {
-    let r = ((x - a.x) / a.w) ** 2 + ((z - a.z) / a.d) ** 2
-    if (r < 1) h -= 0.235 * (1 - r) ** 1.3
+    const r = pitRadius(a, x, z)
+    if (r < 1) {
+      const lip = Math.min(1, (1 - r) / 0.48)
+      h -= a.depth * (1 - 0.28 * r * r) * lip * lip * (3 - 2 * lip)
+    }
   }
   return h * roughness(x, z)
 }

@@ -83,3 +83,18 @@ export function footing(game, g, model, blob) {
     },
   }
 }
+
+// In Three r180 the shadow pass can cache the bone texture under the next
+// frame's ID. If that next frame reuses the shadow map, the body can lag the
+// helmet by one frame. At draw time the graded world matrices are final.
+// Only rebuild a palette the renderer skipped, keeping normal uploads intact.
+export function syncSkin(mesh) {
+  const { skeleton } = mesh
+  let lastVersion = -1
+  mesh.onBeforeRender = () => {
+    const palette = skeleton.boneTexture
+    if (!palette) return
+    if (palette.version === lastVersion) skeleton.update()
+    lastVersion = palette.version
+  }
+}
