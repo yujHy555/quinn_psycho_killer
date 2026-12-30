@@ -1060,3 +1060,29 @@ td:first-child {
   font-size: 0.86em;
   color: var(--gold);
 }
+
+#fps {
+  position: absolute;
+  right: max(var(--gutter), env(safe-area-inset-right));
+  top: calc(var(--top) + clamp(39px, 5.67vh, 63.2px) + .66em);
+  background: #0f192dcc;
+  color: #fff2d9;
+  padding: .31em .77em;
+  border: 1px solid #ffcf783d;
+  border-radius: 1em;
+  font-size: clamp(11px, 1.58vh, 17px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  min-width: 5.8em;
+  text-align: center;
+  line-height: 1.23;
+  pointer-events: none;
+}
+#fps b {
+  color: var(--gold);
+  font-weight: 900;
+  margin-right: .14em;
+}
+@media(max-width:610px){
+  #fps { top: calc(var(--top) + 38px); font-size: 10px }
+}

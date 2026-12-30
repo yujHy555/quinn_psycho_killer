@@ -38,3 +38,62 @@ export function reflectSky(mat, map, strength, blur = 0, glass = false) {
   mat.customProgramCacheKey = () => ['reflection', strength, blur, glass].join('/')
   return mat
 }
+
+// Evaluate both beams on the actual receiving geometry, including lane paint.
+// Coordinates are relative to the cart before the city grade is applied.
+import * as T from 'three'
+import { slopeX, slopeZ } from './layout.js'
+export function headlights(materials, game) {
+  const pose = { value: new T.Vector4() },
+    state = { value: new T.Vector3() }
+  for (const mat of materials) {
+    const setup = mat.onBeforeCompile,
+      cache = mat.customProgramCacheKey()
+    mat.customProgramCacheKey = () => cache + '/roadLights'
+    mat.onBeforeCompile = function (s, renderer) {
+      setup.call(this, s, renderer)
+      s.uniforms.hPose = pose
+      s.uniforms.hBeam = state
+      s.vertexShader =
+        'varying vec3 roadSpot;uniform vec4 hPose;uniform vec3 hBeam;\n' +
+        s.vertexShader.replace(
+          '#include <project_vertex>',
+          `
+       #include <project_vertex>
+       vec4 here=vec4(transformed,1.);
+       #ifdef USE_INSTANCING
+       here=instanceMatrix*here;
+       #endif
+       here=modelMatrix*here;
+       vec2 off=here.xz-hPose.xy;
+       roadSpot=vec3(dot(off,vec2(-hPose.w,hPose.z)),dot(off,hPose.zw),
+          here.y-dot(here.xz,vec2(${slopeX},${slopeZ}))-hBeam.y);
+     `,
+        )
+      s.fragmentShader =
+        'varying vec3 roadSpot;uniform vec3 hBeam;\n' +
+        s.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+       if(hBeam.x>0. && roadSpot.y>0.42 && roadSpot.y<9.){
+         float range=roadSpot.y-.42;
+         float width=.19+range*.21;
+         float offset=abs(roadSpot.x)-.196;
+         float height=roadSpot.z-range*hBeam.z;
+         float falloff=exp(-1.6*offset*offset/(width*width)-.49*range);
+         float pool=smoothstep(.0,1.07,range)*(1.-smoothstep(5.,8.55,range));
+         pool*=1.-smoothstep(.22,1.32,abs(height));
+         outgoingLight+=diffuseColor.rgb*vec3(3.3,2.73,1.81)*falloff*pool*hBeam.x;
+       }
+       #include <opaque_fragment>`,
+        )
+    }
+  }
+  return () => {
+    const p = game.p,
+      night =
+        game.lights === 'On' || (game.lights !== 'Off' && (game.clock < 360 || game.clock > 1080))
+    pose.value.set(p.x, p.z, Math.sin(p.yaw), -Math.cos(p.yaw))
+    state.value.set(night && p.riding ? 1 : 0, p.y, p.pitch || 0)
+  }
+}

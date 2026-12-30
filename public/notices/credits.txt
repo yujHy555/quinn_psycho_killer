@@ -1,5 +1,6 @@
 Quinn Psycho Killer — Braamfontein
 Quinn's original rigged character and visual references were supplied for this project.
+The retail window images were generated for this project. The six perimeter building styles are drawn by scripts/frontage.js.
 The city, transit system and gameplay objects are stylised reconstructions.
 
 Street alignment © OpenStreetMap contributors, Open Database License (ODbL)
@@ -17,4 +18,4 @@ Moon texture from NASA Scientific Visualization Studio, CGI Moon Kit
 NASA/GSFC, Arizona State University, LROC
 https://svs.gsfc.nasa.gov/4720/
 
-The cat, trolley, city, fountain, dogs, motor and boost recordings were created for the project with Sound. Additional effects use Web Audio. Separate notices accompany Three.js, cannon-es, Lilita One and Nunito Sans.
+The cat, trolley, city, fountain, dogs, motor, traffic cone, barrier, bin, taxi roof impacts, tyre skid and boost recordings were created for the project with Sound. Additional effects use Web Audio. Separate notices accompany Three.js, cannon-es, Lilita One and Nunito Sans.

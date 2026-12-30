@@ -95,6 +95,26 @@ export function fixtureMaterials() {
   )
   m.form = m.plastic.clone()
   m.form.vertexColors = true
+  // Preserve the three moulded recesses at distance without drawing their
+  // high-resolution bevels. Equal silhouettes avoid a jump at the LOD seam.
+  m.farGuard = m.form.clone()
+  m.farGuard.map = tex(384, 224, (g, w, h) => {
+    g.drawImage(m.form.map.image, 0, 0, w, h)
+    for (const x of [75, 192, 309]) {
+      const edge = g.createLinearGradient(x - 17, 0, x + 17, 0)
+      for (const [at, col] of [
+        [0, '#54240600'],
+        [0.13, '#542406aa'],
+        [0.34, '#80451175'],
+        [0.82, '#74330244'],
+        [0.91, '#ffec9299'],
+        [1, '#ffec9200'],
+      ])
+        edge.addColorStop(at, col)
+      g.fillStyle = edge
+      g.fillRect(x - 17, 35, 34, 143)
+    }
+  })
   m.iron = pbr(
     tex(256, 256, (g, w, h) => grain(g, w, h, '#483e3a')),
     0.47,
@@ -214,9 +234,9 @@ function jersey(simple = false) {
     [1.112, 0.09, 0],
   ]
   if (simple) {
-    for (let j = xs.length - 1; j >= 0; j--)
-      if (![0, 6, 9, 14, 17, 22, 25, 31].includes(j)) xs.splice(j, 1)
-    for (let j = shape.length - 1; j >= 0; j--) if (![1, 4, 8, 15].includes(j)) shape.splice(j, 1)
+    for (let j = xs.length - 1; j >= 0; j--) if (![0, 3, 28, 31].includes(j)) xs.splice(j, 1)
+    for (let j = shape.length - 1; j >= 0; j--)
+      if (![0, 2, 4, 8, 10, 15, 17].includes(j)) shape.splice(j, 1)
   }
   const profile = shape.concat([...shape].reverse().map(([y, z, d]) => [y, -z, d]))
   for (const [x, f, b] of xs) {
@@ -265,7 +285,7 @@ const guard = jersey(),
 export function divider(g, x, y, len = 1.96, simple = false) {
   const part = group(g, x, y, 0)
   part.scale.x = len / 1.96
-  mesh(part, simple ? distantGuard : guard, m.form, 0, 0, 0)
+  mesh(part, simple ? distantGuard : guard, simple ? m.farGuard : m.form, 0, 0, 0)
   for (let k = -1; k <= 1; k++) {
     const wid = k ? 0.352 : 0.431
     if (simple) box(part, m.plastic, 0.744 * k, 0.046, 0, wid, 0.092, 0.649)

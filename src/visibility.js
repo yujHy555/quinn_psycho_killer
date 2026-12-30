@@ -16,7 +16,7 @@ export function visibility(camera, game) {
     aspect = 0,
     quality = ''
   const facing = new T.Quaternion()
-  function register(mesh) {
+  function register(mesh, yOffset = 0) {
     mesh.matrixAutoUpdate = false
     if (!mesh.isInstancedMesh || mesh.count < 16) return
     const { geometry, instanceMatrix, instanceColor } = mesh
@@ -29,7 +29,7 @@ export function visibility(camera, game) {
       point.copy(bound.center).applyMatrix4(matrix)
       const j = i * 4
       data[j] = point.x
-      data[j + 1] = point.y + elevation(point.x, point.z)
+      data[j + 1] = point.y + yOffset + elevation(point.x, point.z)
       data[j + 2] = point.z
       data[j + 3] = bound.radius * matrix.getMaxScaleOnAxis()
     }
@@ -70,6 +70,7 @@ export function visibility(camera, game) {
     for (const { mesh, data, transforms, colors } of groups) {
       const dst = mesh.instanceMatrix,
         dc = mesh.instanceColor
+      const reach = mesh.userData.distance || limit
       let count = 0
       for (let j = 0; j < data.length; j += 4) {
         const a = data[j],
@@ -78,7 +79,7 @@ export function visibility(camera, game) {
           r = data[j + 3]
         const d = (a - x) ** 2 + (b - y) ** 2 + (c - z) ** 2
         if (d > 361) {
-          if (d > (limit + r) ** 2 || r * r < small * small * d) continue
+          if (d > (reach + r) ** 2 || r * r < small * small * d) continue
           const padding = r + 2.6 + Math.sqrt(d) * 0.116
           let seen = true
           for (let k = 0; k < 6; k++) {

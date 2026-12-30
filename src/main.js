@@ -1,5 +1,5 @@
 import './style.css'
-import { FrameMeter } from './meter.js'
+import { FrameMeter, LiveFPS } from './meter.js'
 import { asset } from './asset.js'
 import { parts, extras, equip, cost } from './workshop.js'
 import { Input, controls } from './input.js'
@@ -24,8 +24,10 @@ const save = (k, v) => {
   } catch {}
 }
 const meter = new FrameMeter($('#bench'))
+const liveFPS = new LiveFPS(document.querySelector('#fps b'))
 document.addEventListener('visibilitychange', () => {
   meter.last = 0
+  liveFPS.reset()
 })
 document.addEventListener('keydown', (e) => {
   if (e.code !== 'F3' || page !== 'drive' || e.repeat) return
@@ -199,12 +201,15 @@ function workshop(avatar) {
   )
 }
 function open(k) {
+  const starting = page === 'title' && k === 'drive'
   if (k !== 'drive') meter.stop()
+  liveFPS.reset()
   if (k === 'title' || k === 'pause' || k === 'drive') origin = k
   page = k
-  hud.hidden = tools.hidden = k !== 'drive'
-  panel.hidden = k === 'drive'
-  panel.className = k
+  hud.hidden = tools.hidden = k !== 'drive' || starting
+  panel.hidden = k === 'drive' && !starting
+  if (!starting) panel.className = k
+  panel.inert = starting
   input.clear()
   dirty = true
   sound.wheels()
@@ -212,9 +217,10 @@ function open(k) {
   last = performance.now()
   carry = 0
   toolbar()
-  panel.innerHTML = ''
+  if (!starting) panel.innerHTML = ''
   if (k === 'drive') {
     game.previous = null
+    view.frameCost = view.frames = 0
     if (view.first && game.p.riding) view.yaw = game.p.yaw
     return
   }
@@ -230,7 +236,7 @@ function open(k) {
     btn('map', icon('map') + ' City map') +
     btn('options', icon('controls') + ' Controls & settings')
   if (k === 'title') {
-    view.first = true
+    if (game.time > 0) view.first = true
     panel.innerHTML =
       '<div class="home"><img src="' +
       asset('/art/logo.webp') +
@@ -250,10 +256,12 @@ function open(k) {
       links +
       '<div class="buttons">' +
       btn('park', 'Park') +
+      btn('downhill', 'Downhill') +
       btn('rail', 'Bridge') +
       btn('plaza', 'Square') +
       '</div><div class="buttons">' +
       btn('rooftop', 'Rooftop Run') +
+      btn('taxi', 'Taxi roof') +
       btn('reset', 'De Korte') +
       '</div>' +
       btn('title', 'Main menu') +
@@ -345,13 +353,24 @@ function action(k) {
     return
   }
   if (k === 'back') return open(origin)
-  if (['park', 'rail', 'plaza'].includes(k)) {
+  if (['park', 'rail', 'plaza', 'downhill'].includes(k)) {
     game.visit(k)
     mark = null
     view.first = true
     view.since = 0
-    view.pitch = 0.234
+    view.pitch = k === 'downhill' ? 0.227 : 0.234
     return open('drive')
+  }
+  if (k === 'taxi') {
+    game.taxiRide()
+    mark = null
+    view.first = true
+    view.pitch = 0.29
+    view.since = 1.25
+    view.yaw = game.p.yaw + 0.67
+    open('drive')
+    view.yaw = game.p.yaw + 0.67
+    return
   }
   if (k === 'rooftop') {
     game.rooftop()
@@ -479,6 +498,21 @@ function map(canvas, big = false) {
     c.fillStyle = '#875445'
     c.fillRect(r.x - r.w / 2, r.z - r.d / 2, r.w, r.d)
   }
+  if (!big && p.z > 44) {
+    c.save()
+    c.strokeStyle = '#aa795b'
+    c.lineWidth = 17
+    c.beginPath()
+    c.moveTo(-122, 100)
+    for (let z = 102; z < 236.5; z += 2) c.lineTo(viaduct(z), z)
+    c.lineTo(-114.49, 236.5)
+    c.lineTo(-87.94, 469)
+    c.stroke()
+    c.strokeStyle = '#f9e2bb'
+    c.lineWidth = 15
+    c.stroke()
+    c.restore()
+  }
   for (let f of game.items)
     if (!f.taken) {
       c.fillStyle = '#ffc62f'
@@ -502,18 +536,6 @@ function map(canvas, big = false) {
   for (let t of game.taxis) {
     c.fillStyle = '#faf9ea'
     c.fillRect(t.x - 1.45, t.z - 1.45, 2.9, 2.9)
-  }
-  if (!big && p.z > 44) {
-    c.strokeStyle = '#aa795b'
-    c.lineWidth = 17
-    c.beginPath()
-    c.moveTo(-122, 100)
-    c.lineTo(-114.49, 236.5)
-    c.lineTo(-87.94, 469)
-    c.stroke()
-    c.strokeStyle = '#f9e2bb'
-    c.lineWidth = 15
-    c.stroke()
   }
   if (big) {
     c.textAlign = 'center'
@@ -573,7 +595,14 @@ function update() {
   hudTime = game.time
   let p = game.p
   $('#energy div').style.transform = 'scaleX(' + p.boost + ')'
-  $('#objective').textContent = p.y > 8 ? 'Rooftop Run' : p.riding ? 'Street Cruise' : 'On Foot'
+  $('#objective').textContent =
+    p.y > 8
+      ? 'Rooftop Run'
+      : !p.riding
+        ? 'On Foot'
+        : p.z > 103 && p.z < 236.5
+          ? 'Bertha Descent'
+          : 'Street Cruise'
   $('#counter').innerHTML = icon('fish') + ' ' + game.profile.fish + '　' + street(p.x, p.z)
   $('#speed').style.setProperty('--velocity', Math.min(100, p.speed * 3.6) + '%')
   $('#speed').innerHTML =
@@ -670,14 +699,26 @@ function loop(t) {
   sound.world(game, view.yaw)
   update()
   view.draw(dt, carry / STEP)
+  // Release the title and HUD in the same paint as the first driving frame.
+  if (panel.inert) {
+    panel.hidden = true
+    panel.inert = false
+    panel.replaceChildren()
+    panel.className = 'drive'
+    hud.hidden = tools.hidden = false
+  }
   meter.sample(t, view)
+  if (!document.hidden) liveFPS.sample(t)
 }
 async function boot() {
   hud.hidden = tools.hidden = panel.hidden = true
   view = new View($('#world'), settings, game)
   window.addEventListener('resize', () => view.resize())
+  sound.prepare()
   await view.init()
   applySettings()
+  $('#loader small').textContent = 'Preparing the first view…'
+  await view.draw(STEP, 1, true)
   open('title')
   $('#loader').hidden = true
   requestAnimationFrame(loop)

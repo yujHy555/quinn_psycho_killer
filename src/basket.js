@@ -1,12 +1,18 @@
 // One local transform for the chassis, rider, trim and both exhaust outlets.
-export function chassis(frame,cart,player,scaled=true){
- const p=player
- const pulse=p.riding?Math.sin(Math.PI*p.land/.15)*p.impact:0
- const stretch=p.riding&&!p.grounded?.032*Math.min(1,Math.abs(p.vy)*.115):0
- const width=1+pulse*.062-stretch*.45
- frame.scale.set(width*(scaled?.55:1),(1-pulse*.103+stretch)*(scaled?.5:1),width*(scaled?.55:1))
- frame.position.set(cart.x,cart.y+(cart.heave||0),cart.z)
- frame.rotation.set(cart.pitch||0,-cart.yaw,cart.bank||0,'YXZ')
+export function chassis(frame, cart, player, scaled = true) {
+  const p = player
+  const pulse = p.riding ? Math.sin((Math.PI * p.land) / 0.15) * p.impact : 0
+  const stretch = p.riding && !p.grounded ? 0.032 * Math.min(1, Math.abs(p.vy) * 0.115) : 0
+  const width = 1 + pulse * 0.062 - stretch * 0.45
+  frame.scale.set(
+    width * (scaled ? 0.55 : 1),
+    (1 - pulse * 0.103 + stretch) * (scaled ? 0.5 : 1),
+    width * (scaled ? 0.55 : 1),
+  )
+  frame.position.set(cart.x, cart.y + (cart.heave || 0), cart.z)
+  const twist = p.riding ? p.twist || 0 : 0
+  frame.rotation.set(cart.pitch || 0, -cart.yaw - twist, (cart.bank || 0) - twist * 0.38, 'YXZ')
 }
-export const matTop=.557
-export const exhaust=(side,can)=>can?[side*.53,.581,.747]:[side*.504,.426,.786]
+export const matTop = 0.557
+export const exhaust = (side, can) =>
+  can ? [side * 0.53, 0.581, 0.747] : [side * 0.504, 0.426, 0.786]

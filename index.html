@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="background:#ffd33d">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no"/>
@@ -21,6 +21,7 @@
    </div>
    <div id="compass"><div id="bearing"></div><div id="waypoint"><div></div><label></label></div></div>
    <div id="map"><canvas width="320" height="320"></canvas><span>N</span></div>
+   <div id="fps" aria-label="Frames per second"><b>–</b> FPS</div>
    <div id="moves"></div>
    <div id="speed"></div><output id="bench" hidden></output>
    <div id="context"></div><div id="notice"></div>
@@ -29,8 +30,8 @@
     <div id="act"></div>
    </div>
   </div>
-  <section id="panel"></section>
-  <aside id="tools"></aside>
+  <section id="panel" hidden></section>
+  <aside id="tools" hidden></aside>
  </main>
  <script type="module" src="/src/main.js"></script>
 </body>

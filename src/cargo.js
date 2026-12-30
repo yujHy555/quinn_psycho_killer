@@ -128,7 +128,15 @@ export class Cargo {
         sleepSpeedLimit: 0.14,
       }))
       body.collisionFilterGroup = 2
-      a.type = tyre ? 'rubber' : 'metal'
+      a.type = tyre ? 'rubber' : a.kind === 'box' ? 'cardboard' : 'plastic'
+      // Read relative normal speed before the solver applies its impulse.
+      // One event per rigid body stops multiple pieces of a hollow prop
+      // triggering the same impact at once.
+      a.strike = 0
+      a.nextImpact = 0
+      body.addEventListener('collide', ({ contact }) => {
+        a.strike = Math.max(a.strike, Math.abs(contact.getImpactVelocityAlongNormal()))
+      })
       if (a.sign < 0) body.quaternion.setFromEuler(0, Math.PI, 0)
       if (a.kind === 'bin') {
         body.addShape(new C.Box(vec(0.286, 0.44, 0.312)), vec(0, -0.14, 0))
@@ -242,8 +250,17 @@ export class Cargo {
       if (b.aabbNeedsUpdate) b.updateAABB()
       const v = b.velocity.length()
       if (v > 18) b.velocity.scale(18 / v, b.velocity)
-      if (v > 1.2 && a.speed < 1.2 && Math.hypot(a.x - p.x, a.z - p.z) < 6)
-        send(a.kind === 'box' ? 'cardboard' : 'impact', a.kind === 'tyre' ? 'rubber' : 'metal')
+      if (a.strike > 0.72 && this.world.time >= a.nextImpact) {
+        const distance = Math.hypot(a.x - p.x, a.z - p.z, a.y - p.y)
+        if (distance < 10) {
+          send('prop', {
+            kind: a.kind,
+            strength: Math.min(1, a.strike / 11) * Math.max(0, 1 - distance / 10),
+          })
+          a.nextImpact = this.world.time + 0.185
+        }
+      }
+      a.strike = 0
       a.speed = v
       a.x = b.position.x
       a.z = b.position.z

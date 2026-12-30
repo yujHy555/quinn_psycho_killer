@@ -1,3 +1,4 @@
+import { grade } from './layout.js'
 import * as T from 'three'
 import { V, tex } from './art.js'
 import { clamp } from './sim.js'
@@ -77,12 +78,7 @@ export function pawTrail(scene, game, model) {
   function drop(f, at, p) {
     const { x, z } = at,
       { floor, h } = game.floorAt(x, z, p.y)
-    if (
-      !floor ||
-      floor.body ||
-      Math.abs(h - p.y) > 0.24
-    )
-      return
+    if (!floor || floor.body || floor.kind === 'taxi' || Math.abs(h - p.y) > 0.24) return
     const mark = slots[index]
     Object.assign(mark, {
       time: game.time,
@@ -92,9 +88,12 @@ export function pawTrail(scene, game, model) {
       floor,
       offset: x - (floor.x || 0),
       yaw: p.yaw,
-      size: f.front ? 0.185 : 0.16,
+      // Scaled sole contact patch is 69 × 72 mm in front, 52 × 70 mm
+      // behind. Allow for the transparent border of the stamp atlas.
+      size: f.front ? 0.079 : 0.061,
+      length: f.front ? 0.088 : 0.085,
     })
-    if (floor.kind === "bridge") {
+    if (floor.kind === 'bridge') {
       let j = 0
       while (j < floor.n - 1 && floor.points[j + 1].z > z) j++
       mark.offset = x - floor.at(z, 'x')
@@ -131,26 +130,31 @@ export function pawTrail(scene, game, model) {
       let { x, z } = mark,
         y = h
       normal.copy(up)
-      if (floor.kind === "bridge") {
+      if (floor.kind === 'road' && z > 114) normal.set(0, 1, -grade(z)).normalize()
+      if (floor.kind === 'bridge') {
         const a = floor.points[mark.j],
           b = floor.points[mark.j + 1]
         x = mark.offset + a.x + mark.u * (b.x - a.x)
         z = a.z + mark.u * (b.z - a.z)
         y = a.y + mark.u * (b.y - a.y)
         normal.set(0, a.z - b.z, b.y - a.y).normalize()
-       } else if(floor.kind==='ramp'){
-        const rise=floor.rise*(.37+1.26*((x-floor.x)*floor.dx+(z-floor.z)*floor.dz)/floor.len+.63)
-        normal.set(-floor.dx*rise,floor.len,-floor.dz*rise).normalize()
+      } else if (floor.kind === 'ramp') {
+        const rise =
+          floor.rise *
+          (0.37 + (1.26 * ((x - floor.x) * floor.dx + (z - floor.z) * floor.dz)) / floor.len + 0.63)
+        normal.set(-floor.dx * rise, floor.len, -floor.dz * rise).normalize()
       }
       dummy.position.set(x, y + 0.024, z)
       dummy.quaternion.setFromUnitVectors(up, normal)
       dummy.rotateY(-yaw)
-      dummy.scale.setScalar(size)
+      dummy.scale.set(size, 1, mark.length)
       dummy.updateMatrix()
       prints.setMatrixAt(n, dummy.matrix)
       prints.setColorAt(
         n,
-        color.set(floor.type === 'moss' ? '#99ffea' : floor.type === 'crystal' ? '#ecfaff' : '#552834'),
+        color.set(
+          floor.type === 'moss' ? '#99ffea' : floor.type === 'crystal' ? '#ecfaff' : '#552834',
+        ),
       )
       fade.setX(n, clamp((5.6 - age) * 0.45, 0, 1) * (floor.type === 'wood' ? 0.56 : 0.75))
       n++

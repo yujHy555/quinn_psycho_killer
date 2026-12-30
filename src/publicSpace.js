@@ -1,3 +1,4 @@
+import { signage, shelter } from './transit.js'
 import { islands } from './islands.js'
 import * as T from 'three'
 import { group, mesh, tex, box, plane, V, rng, stick, bake, cyl, ring, basic } from './art.js'
@@ -30,48 +31,21 @@ function floor(g, m, x, z, w, d, tile, y = 0.173) {
   for (let i = 0; i < 4; i++) uv.setXY(i, (uv.getX(i) * w) / tile, (uv.getY(i) * d) / tile)
   mesh(g, geo, m, x, y, z).castShadow = false
 }
-function sign(text, accent) {
-  return basic('#fff', {
-    map: tex(768, 360, (c) => {
-      c.fillStyle = '#151232'
-      c.fillRect(0, 0, 768, 360)
-      for (let k = 0; k < 9; k++) {
-        c.beginPath()
-        c.arc(616, 180, 179 - k * 18, 0, 7)
-        c.fillStyle = [accent, '#31255b', '#ffb231'][k % 3]
-        c.fill()
-      }
-      c.fillStyle = '#fff6d5'
-      c.font = '900 italic 114px sans-serif'
-      c.fillText(text, 31, 183, 518)
-      c.font = 'bold 42px sans-serif'
-      c.fillStyle = accent
-      c.fillText('BRAAMFONTEIN   /   JHB', 38, 258, 462)
-      c.fillStyle = '#18141938'
-      for (let j = 0; j < 360; j += 4) c.fillRect(0, j, 768, 1)
-    }),
-  })
-}
 export function urban(scene, game) {
   const g = group(scene),
     park = group(scene)
   const glass = new T.MeshPhysicalMaterial({
     color: '#78bac4',
-    opacity: 0.35,
+    opacity: 0.246,
     transparent: true,
     roughness: 0.13,
     clearcoat: 0.93,
     side: T.DoubleSide,
     depthWrite: false,
   })
-  const signs = [
-    sign('CITY JAM', '#ff486e'),
-    sign('NIGHT RIDE', '#29ddd3'),
-    sign('JOZI ART', '#ffae3a'),
-    sign('KOTA CLUB', '#b2f56d'),
-  ]
+  const updateSigns = signage(scene, game)
   const tiles = [tileSheet(false), tileSheet(true)]
-  const screens = []
+
   const slab = (root, x, y, z, w, h, d) =>
     mesh(root, new RoundedBoxGeometry(w, h, d, 1, 0.031), m.kerb, x, y, z)
   const meshFence = new T.MeshStandardMaterial({
@@ -115,93 +89,13 @@ export function urban(scene, game) {
         box(g, m.aluminium, x, 1.21 + k * 1.04, z, 0.77, 0.047, 0.046)
       }
     } else if (t.kind === 'shelter') {
-      const a = group(park, x, 0.15, z)
-      a.rotation.y = s < 0 ? Math.PI : 0
-      slab(a, 0, 2.69, 0, 5.55, 0.15, 2.06)
-      box(a, m.signal, 0, 2.67, 1.041, 5.57, 0.118, 0.043)
-      for (let side of [-1, 1]) {
-        for (let u of [-1, 1]) cyl(a, m.pole, 2.63 * side, 1.24, 0.91 * u, 0.054, 2.56, 0.05, 12)
-        box(a, m.beam, 1.6 * side, 0.214, -0.44, 0.11, 0.434, 0.51)
-        box(a, glass, 1.31 * side, 1.35, -0.9, 2.52, 2.35, 0.04)
-        box(a, m.black, 2.63 * side, 1.35, 0, 0.1, 2.26, 1.76)
-        for (let u of [-1, 1]) {
-          const ad = plane(a, signs[0], 2.698 * side, 1.35, 0, 1.66, 2.13, 0)
-          ad.position.x = side * (2.63 + u * 0.068)
-          ad.rotation.y = side * u * 1.571
-          screens.push(ad)
-        }
-      }
-      for (let j = 0; j < 4; j++) box(a, m.oak, 0, 0.48, -0.67 + j * 0.14, 3.75, 0.075, 0.13)
-      const header = basic('#fff', {
-        map: tex(512, 90, (c) => {
-          c.fillStyle = '#0f373c'
-          c.fillRect(0, 0, 512, 90)
-          c.font = 'bold 46px sans-serif'
-          c.fillStyle = 'white'
-          c.fillText(s === 1 ? 'B2   •   JUTA STREET' : 'B1   •   DE KORTE', 32, 61, 441)
-        }),
-      })
-      plane(a, header, 0, 2.356, 0.894, 3.22, 0.491, 0)
+      shelter(park, t, glass)
     }
   }
   islands(g, game.city)
-  // Rectangular reflectors with bevelled steel housings and prismatic glass.
-  const amber = new T.MeshPhysicalMaterial({
-    map: m['head-glass'].map,
-    color: 0xffd069,
-    roughness: 0.17,
-    clearcoat: 1,
-    emissive: 0xffb03d,
-    emissiveMap: m['head-glass'].map,
-  })
-  const studs = group(scene)
-  const stamp = new RoundedBoxGeometry(0.153, 0.049, 0.12, 1, 0.014)
-  function stud(x, z, ew) {
-    const y = asphalt(x, z) + (z > 105 ? 0.039 : 0.022)
-    mesh(studs, stamp, m.aluminium, x, y + 0.024, z).rotation.y = ew ? 1.571 : 0
-    for (let k of [-1, 1])
-      box(
-        studs,
-        amber,
-        x + (ew ? 0.058 * k : 0),
-        y + 0.037,
-        z + (ew ? 0 : 0.058 * k),
-        0.103,
-        0.032,
-        0.018,
-      ).rotation.y = ew ? 1.571 : 0
-  }
-  for (let a of X)
-    for (let i of [0, 1])
-      for (let z = Z[i] + 10; z < Z[i + 1] - 8; z += 5) {
-        if (game.city.medians.some((t) => t.x === a && Math.abs(t.z - z) < 12.12)) continue
-        stud(a, z, false)
-      }
-  for (let a of Z)
-    for (let i of [0, 1]) for (let x = X[i] + 10; x < X[i + 1] - 8; x += 5) stud(x, a, true)
-  for (let z = 112; z < 465; z += 6) stud(viaduct(z), z, false)
-  bake(studs, false)
   bake(g)
-  // Independent display surfaces avoid rebatching structures on ad changes.
-  const ad = group(scene, viaduct(191) + 17.2, 0, 191)
-  cyl(ad, m.pole, 0, -3, 0, 0.44, 21)
-  box(ad, m.beam, 0, 7.7, 0, 15.31, 7.19, 0.61)
-  for (let k of [-1, 1]) {
-    const o = plane(ad, signs[2], 0, 7.7, 0.321 * k, 15, 6.94, 0)
-    o.rotation.y = k === -1 ? Math.PI : 0
-    screens.push(o)
-  }
-  let phase = -1
   return () => {
-    const { p, clock, time } = game
-    amber.emissiveIntensity = clock > 1070 || clock < 371 ? 1.29 : 0.047
-    park.visible = Math.hypot(p.x - 58.5, p.z - 45) < 113
-    ad.visible = p.z > 5
-    const next = Math.floor(time / 7)
-    if (next !== phase) {
-      phase = next
-      screens.forEach((o, k) => (o.material = signs[(k + phase) % signs.length]))
-      for (let j = 0; j < m.ads.length; j++) m.ads[j].map = signs[(j + phase + 1) % 4].map
-    }
+    park.visible = Math.hypot(game.p.x - 58.5, game.p.z - 45) < 126
+    updateSigns()
   }
 }

@@ -9,6 +9,8 @@ import {
   roughness,
   slopeX,
   slopeZ,
+  grade,
+  tangent,
 } from './layout.js'
 import { fleet, traffic } from './traffic.js'
 import { Cargo } from './cargo.js'
@@ -31,7 +33,37 @@ export const defaults = {
   free: true,
   fish: 0,
 }
-const taxiRoof = 2.46
+// Roof cap on the Quantum extends 0.865 m forward and 2.325 m aft.
+// The slope of the windscreen is not a horizontal landing surface.
+export const taxiRoof = 2.46
+export function onRoof(t, x, z, pad = 0) {
+  const u = x - t.x,
+    v = z - t.z,
+    c = Math.cos(t.yaw),
+    s = Math.sin(t.yaw)
+  return Math.abs(c * u + s * v) < 0.742 + pad && Math.abs(-s * u + c * v - 0.73) < 1.594 + pad
+}
+// A supported point follows both the taxi's translation and its yaw.
+// While on board, controls and velocities are relative to the roof.
+function carry(point, t) {
+  const a = t.yaw - t.prevYaw,
+    c = Math.cos(a),
+    s = Math.sin(a)
+  const x = point.x - t.prevX,
+    z = point.z - t.prevZ
+  const dx = t.x + c * x - s * z - point.x,
+    dz = t.z + s * x + c * z - point.z
+  point.x += dx
+  point.z += dz
+  point.yaw += a
+  if (point.vx !== undefined) {
+    const { vx, vz } = point
+    point.vx = c * vx - s * vz
+    point.vz = s * vx + c * vz
+    point.carrierX = dx / dt
+    point.carrierZ = dz / dt
+  }
+}
 const street = { kind: 'road', type: 'asphalt' }
 const hash = (x, z) => Math.floor(x / 9) + Math.floor(z / 9) * 256
 const insideMap = (x, z) =>
@@ -76,6 +108,7 @@ export class Game {
     let a = this.city.carts[0]
     Object.assign(a, { x: -104, z: -2, y: 0, yaw: Math.PI / 2, pitch: 0, bank: 0, heave: 0 })
     this.active = a
+    a.support = null
     this.previous = null
     this.p = {
       ...a,
@@ -93,6 +126,7 @@ export class Game {
       foot: 0,
       jumps: 0,
       jump: 0,
+      twist: 0,
       steer: 0,
       turn: 0,
       drift: 0,
@@ -112,6 +146,7 @@ export class Game {
     const [x, z, yaw] = {
       park: [42, 26, 2.44],
       rail: [viaduct(275), 275, 3.03],
+      downhill: [viaduct(106) + 2, 106, Math.PI - Math.atan(tangent(106))],
       plaza: [-85, -45, 1.57],
     }[key]
     this.reset()
@@ -119,6 +154,27 @@ export class Game {
     Object.assign(this.active, { x, z, yaw, y: h })
     this.mount(this.active)
     this.p.floor = floor
+  }
+  taxiRide() {
+    const riding = this.p.riding
+    this.reset()
+    const t = this.taxis[0]
+    const x = t.x - 0.73 * Math.sin(t.yaw),
+      z = t.z + 0.73 * Math.cos(t.yaw)
+    Object.assign(this.p, {
+      x,
+      z,
+      y: taxiRoof + 0.84,
+      yaw: t.yaw,
+      riding,
+      grounded: false,
+      vy: -1.8,
+      jumps: 1,
+      grace: 0,
+      inheritX: t.vx ?? Math.sin(t.yaw) * t.speed,
+      inheritZ: t.vz ?? -Math.cos(t.yaw) * t.speed,
+    })
+    if (riding) Object.assign(this.active, { x, z, y: this.p.y, yaw: t.yaw })
   }
   rooftop() {
     const cart = this.city.carts[1]
@@ -156,11 +212,7 @@ export class Game {
     // player lands before the next integration step can pass through it.
     if (h < taxiRoof && ceiling >= taxiRoof - 0.015)
       for (const t of this.taxis) {
-        const u = x - t.x,
-          v = z - t.z,
-          dx = Math.sin(t.yaw),
-          dz = -Math.cos(t.yaw)
-        if (Math.abs(u * dx + v * dz) < 2.51 + pad && Math.abs(v * dx - u * dz) < 0.98 + pad) {
+        if (onRoof(t, x, z, pad)) {
           floor = t
           h = taxiRoof
         }
@@ -199,6 +251,7 @@ export class Game {
   }
   mount(a) {
     this.active = a
+    a.support = null
     this.previous = null
     Object.assign(this.p, a, {
       vx: 0,
@@ -219,6 +272,8 @@ export class Game {
       s.y = a.y
       s.v = 0
     })
+    this.p.floor = this.floorAt(a.x, a.z, a.y + 0.04).floor
+    this.p.inheritX = this.p.inheritZ = 0
     this.send('mount')
   }
   exit() {
@@ -251,6 +306,12 @@ export class Game {
         turn: 0,
         heave: 0,
       })
+      if (p.floor?.kind === 'taxi') {
+        // Dismount laterally without dropping the parked cart through the deck.
+        this.active.support = p.floor
+        p.inheritX = p.carrierX || 0
+        p.inheritZ = p.carrierZ || 0
+      }
       this.send('exit')
       return
     }
@@ -287,7 +348,11 @@ export class Game {
     else if (along > 1.1) p.detent = 0.092
     else p.detent = Math.max(0, (p.detent || 0) - dt)
     let braking = target * along < 0 && Math.abs(along) > 0.0001
-    const cap = target < 0 ? 7.5 : 16.7 + 1.35 * m.wheels + (p.boosting ? 7 + m.boost : 0)
+    // Retain momentum under gravity instead of braking to a flat-road speed
+    // limit halfway down the descent. Braking and reverse stay independent.
+    const downhill = Math.max(0, -grade(p.z) * z)
+    const cap =
+      target < 0 ? 7.5 : 16.7 + 29 * downhill + 1.35 * m.wheels + (p.boosting ? 7 + m.boost : 0)
     const launch = clamp(1 - Math.abs(along) / 16.7, 0, 1)
     const overspeed = target > 0 && along > cap && target > 0.95
     const motor = braking
@@ -321,7 +386,7 @@ export class Game {
     p.slip = lateral
     const slope =
       p.grounded && Math.abs(along) > 0.22 && Math.abs(a) >= step
-        ? (slopeX * fx + slopeZ * fz) * 9.81 * dt
+        ? (slopeX * fx + (slopeZ + grade(p.z)) * fz) * 9.81 * dt
         : 0
     p.vx += (a - slope) * fx + correction * fz
     p.vz += (a - slope) * fz - correction * fx
@@ -356,10 +421,13 @@ export class Game {
     }
   }
   // Separate along the shortest contact normal and retain tangential motion.
-  hit(nx, nz, overlap, ux = 0, uz = 0) {
+  hit(nx, nz, overlap, ux = 0, uz = 0, kind) {
     const p = this.p
     p.x += nx * overlap
     p.z += nz * overlap
+    p.vx += p.inheritX || 0
+    p.vz += p.inheritZ || 0
+    p.inheritX = p.inheritZ = 0
     const speed = (p.vx - ux) * nx + (p.vz - uz) * nz
     if (speed >= 0) return
     const impulse = -speed * (p.riding ? 1.25 - 0.027 * this.profile.basket : 1)
@@ -369,7 +437,9 @@ export class Game {
       p.hit = 0.32
       p.bump = 0.15
       p.shock = clamp((-speed - 5) * 0.01, 0, 0.13)
-      this.send('crash', -speed)
+      if (kind === 'barrier')
+        this.send('prop', { kind: 'divider', strength: Math.min(1, -speed / 13) })
+      else this.send('crash', -speed)
     }
   }
   separate(a, x, z, r) {
@@ -382,7 +452,7 @@ export class Game {
       dz -= clamp(dz, -a.d / 2, a.d / 2)
     }
     let d = Math.hypot(dx, dz)
-    if (d < r && d > 0.00001) this.hit(dx / d, dz / d, r - d)
+    if (d < r && d > 0.00001) this.hit(dx / d, dz / d, r - d, 0, 0, a.kind)
     else if (d < 0.00001) {
       const u = x - a.x,
         v = z - a.z
@@ -428,12 +498,21 @@ export class Game {
             v = p.z + oz - t.z,
             dx = Math.sin(t.yaw),
             dz = -Math.cos(t.yaw)
-          let sq = clamp(u * dx + v * dz, -1.73, 1.73)
+          const upper = clamp((p.y - 0.94) / 1.5, 0, 1)
+          const radius = 1.035 - upper * 0.29,
+            front = 2.71 - upper * 1.87,
+            back = 2.72 - upper * 0.4
+          const localX = u * -dz + v * dx,
+            localZ = u * dx + v * dz
+          const cx = clamp(localX, -radius + 0.11, radius - 0.11)
+          u += dz * cx
+          v -= dx * cx
+          let sq = clamp(localZ, -back + 0.11, front - 0.11)
           u -= sq * dx
           v -= sq * dz
           let d = Math.hypot(u, v)
-          if (d < 1.04 + r && d > 0.001)
-            this.hit(u / d, v / d, 1.04 + r - d, t.speed * dx, t.speed * dz)
+          if (d < 0.11 + r && d > 0.001)
+            this.hit(u / d, v / d, 0.11 + r - d, t.vx ?? t.speed * dx, t.vz ?? t.speed * dz)
         }
       for (let a of this.city.carts)
         if (
@@ -456,7 +535,12 @@ export class Game {
     }
     if (p.z > 103 && (p.z > 104 || Math.abs(viaduct(p.z) - p.x) < 7.65)) {
       let e = viaduct(p.z) - p.x
-      if (Math.abs(e) > 7.35) this.hit(Math.sign(e), 0, Math.abs(e) - 7.35)
+      if (Math.abs(e) > 7.35) {
+        const k = tangent(p.z),
+          norm = Math.hypot(1, k),
+          a = Math.sign(e) / norm
+        this.hit(a, -a * k, (Math.abs(e) - 7.35) / norm)
+      }
     } else if (p.z > 103) this.hit(0, -1, p.z - 103)
     if (p.z < -100) this.hit(0, 1, -100 - p.z)
     if (p.z > 468) this.hit(0, -1, p.z - 468)
@@ -471,7 +555,8 @@ export class Game {
     if (i.jump) p.buffer = 0.119
     if (p.buffer > 0 && (was || p.grace > 0 || p.jumps < 2)) {
       p.jumps = was || p.grace > 0 ? 1 : 2
-      p.vy = p.riding ? (p.jumps === 1 ? 8.7 : 7.45) : p.jumps === 1 ? 9.12 : 7.72
+      p.vy = p.riding ? (p.jumps === 1 ? 10.35 : 7.45) : p.jumps === 1 ? 11.14 : 7.72
+      p.twistSide = p.steer < -0.05 ? -1 : 1
       p.grounded = false
       p.grace = p.jump = p.buffer = 0
       this.send('jump')
@@ -512,9 +597,26 @@ export class Game {
         p.impact = clamp(-p.vy / 14, 0.2, 1)
         p.land = 0.15
         p.shock = p.riding ? clamp((-p.vy - 8 + p.speed * 0.095) * 0.011, 0, 0.115) : 0
-        this.send('land', floor.type)
-        if (p.riding) this.send('sparks', p.impact)
+        if (floor.kind === 'taxi') this.send('taxiLand', { riding: p.riding, impact: p.impact })
+        else if (floor.body) this.send('prop', { kind: floor.kind, strength: p.impact })
+        else {
+          this.send('land', floor.type)
+          if (p.riding) this.send('sparks', p.impact)
+        }
       }
+      // Absorb tangential impact on the steel roof. Retain enough residual
+      // velocity that a fast approach can slide off the opposite edge.
+      if (floor.kind === 'taxi' && (!was || prev !== floor)) {
+        const vx = p.vx + (p.inheritX || 0) - (floor.vx || 0),
+          vz = p.vz + (p.inheritZ || 0) - (floor.vz || 0)
+        const slide = Math.max(0, 1 - (2.15 - 0.86 * p.vy) / Math.max(0.001, Math.hypot(vx, vz)))
+        p.vx = vx * slide
+        p.vz = vz * slide
+      } else if (!was) {
+        p.vx += p.inheritX || 0
+        p.vz += p.inheritZ || 0
+      }
+      p.inheritX = p.inheritZ = 0
       p.y = h
       p.vy = 0
       p.floor = floor
@@ -526,6 +628,18 @@ export class Game {
       p.jump += dt
       if (was && p.vy < 0) p.jumps = 1
     }
+    // A small visual flourish. Complete the whole motion before a normal
+    // second-jump landing, and level sooner if a platform comes up underneath.
+    const clearance = clamp((p.y - h) / 0.64, 0, 1)
+    const u = clamp(p.jump / 0.66, 0, 1)
+    p.twist =
+      p.riding && !p.grounded && p.jumps === 2 && u < 1
+        ? 0.111 *
+          (p.twistSide || 1) *
+          Math.sin(Math.PI * u) ** 2 *
+          clearance ** 2 *
+          (3 - 2 * clearance)
+        : 0
   }
   suspension() {
     const p = this.p,
@@ -581,11 +695,19 @@ export class Game {
       p[key] = Math.max(0, (p[key] || 0) - dt)
     for (let b of this.bridges) if (Math.abs(b.x - p.x) < 48 && Math.abs(b.z - p.z) < 48) b.tick(p)
     const support = p.grounded ? p.floor : null
-    const carrier = support?.kind === 'taxi' ? [support.x, support.z] : null
     traffic(this, dt)
-    if (carrier) {
-      p.x += support.x - carrier[0]
-      p.z += support.z - carrier[1]
+    if (support?.kind === 'taxi') carry(p, support)
+    for (const c of this.city.carts) {
+      if (p.riding && c === this.active) {
+        c.support = null
+        continue
+      }
+      if (c.support && this.taxis.includes(c.support)) carry(c, c.support)
+      if (c.y > 0.02 || c.z > 113) {
+        const { floor, h } = this.floorAt(c.x, c.z, c.y + 0.05)
+        c.support = floor.kind === 'taxi' ? floor : null
+        if (h < c.y - 0.04) c.y = Math.max(h, c.y - 8 * dt)
+      }
     }
     if (support?.body) {
       p.x += support.body.velocity.x * dt
@@ -595,20 +717,20 @@ export class Game {
       if (p.riding) this.exit()
       else if (this.closest) this.mount(this.closest)
     }
-    if (!p.riding)
-      for (let c of this.city.carts)
-        if (c.y > 0.02 && this.floorAt(c.x, c.z, c.y + 0.05).h < c.y - 0.04)
-          c.y = Math.max(this.floorAt(c.x, c.z, c.y).h, c.y - 8 * dt)
     if (i.meow) {
       p.meow = 0.68
       this.send(p.riding ? 'horn' : 'meow')
     }
     if (p.riding) this.moveCart(i)
     else this.walk(i)
-    p.x += dt * p.vx
-    p.z += dt * p.vz
+    p.x += dt * (p.vx + (support ? 0 : p.inheritX || 0))
+    p.z += dt * (p.vz + (support ? 0 : p.inheritZ || 0))
     this.walls()
     this.vertical(i)
+    if (!p.grounded && support?.kind === 'taxi') {
+      p.inheritX = p.carrierX
+      p.inheritZ = p.carrierZ
+    }
     if (p.riding) this.suspension()
     else if (
       !p.lock &&
@@ -624,7 +746,9 @@ export class Game {
     p.foot += (p.speed * dt) / (p.riding ? (p.floor.type === 'wood' ? 0.51 : 2.64) : 0.69)
     if (p.foot >= 1) {
       p.foot--
-      if (p.grounded && (!p.riding || p.rattle > 0.01))
+      if (p.grounded && p.floor.kind === 'taxi')
+        this.send(p.riding ? 'taxiRoll' : 'taxiStep', Math.min(1, p.speed / 8))
+      else if (p.grounded && (!p.riding || p.rattle > 0.01))
         this.send(
           p.riding ? 'wheelJoint' : 'step',
           p.riding ? { speed: p.speed * p.rattle, wood: p.floor.type === 'wood' } : p.floor.type,

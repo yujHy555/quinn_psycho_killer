@@ -1,9 +1,74 @@
 import { trees } from './trees.js'
 import { lawnMaterial, turf as makeTurf } from './turf.js'
 import * as T from 'three'
-import { group, mesh, box, V, rng, stick, bake, shadow } from './art.js'
-import { finish as m } from './materials.js'
+import { group, mesh, box, V, rng, stick, bake, shadow, tex } from './art.js'
+import { finish as m, pbr } from './materials.js'
 import { square } from './layout.js'
+
+// Four precast kerbs share one small repeating material. Match the collision
+// lip and stop the short runs at the long ones, including at the inside corners.
+function lawnEdging(root) {
+  const texture = tex(768, 192, (c, w, h) => {
+    c.fillStyle = '#a29989'
+    c.fillRect(0, 0, w, h)
+    c.globalAlpha = 0.28
+    c.drawImage(m.zinc.map.image, 0, 0, w, h)
+    c.globalAlpha = 1
+    let seed = 321
+    for (let i = 0; i < 18400; i++) {
+      seed = (seed * 16807) % 2147483647
+      c.fillStyle = i % 3 ? '#30291f29' : '#fff8ea63'
+      c.fillRect(seed % w, Math.floor(seed / w) % h, 1 + (i % 2), 1)
+    }
+    const shading = c.createLinearGradient(0, 0, 0, h)
+    for (const [p, color] of [
+      [0, '#30291bd9'],
+      [0.065, '#51482744'],
+      [0.2, '#523e2500'],
+      [0.95, '#ede3d500'],
+      [0.98, '#fff7df80'],
+      [1, '#45362844'],
+    ])
+      shading.addColorStop(p, color)
+    c.fillStyle = shading
+    c.fillRect(0, 0, w, h)
+    for (let x = 0; x <= w; x += w / 3) {
+      c.fillStyle = '#504e41'
+      c.fillRect(x - 1.5, 0, 3, h)
+      c.fillStyle = '#776f63'
+      c.fillRect(x - 4, 0, 2.5, h)
+      c.fillStyle = '#ebe5d4'
+      c.fillRect(x + 1.5, 0, 2, h)
+    }
+  })
+  texture.wrapS = T.RepeatWrapping
+  texture.anisotropy = 4
+  const kerb = pbr(texture, 0.91, 0.008)
+  return (x, z) => {
+    for (const s of [-1, 1]) {
+      for (const long of [true, false]) {
+        const strip = new T.BoxGeometry(long ? 38.6 : 24, 0.046, 0.3)
+        const uv = strip.attributes.uv
+        for (let i = 0; i < uv.count; i++) {
+          const face = Math.floor(i / 8)
+          uv.setXY(
+            i,
+            uv.getX(i) * (face === 0 ? 0.115 : long ? 14 : 9),
+            uv.getY(i) * (face === 1 ? 1 : 0.146),
+          )
+        }
+        mesh(
+          root,
+          strip,
+          kerb,
+          long ? x : x + s * 19.15,
+          0.173,
+          long ? z + s * 12.15 : z,
+        ).rotation.y = long ? (s < 0 ? Math.PI : 0) : (s * Math.PI) / 2
+      }
+    }
+  }
+}
 
 function pile(root, geometry, material, list, cast = false) {
   if (!list.length) return
@@ -32,11 +97,12 @@ export function garden(scene, game, camera) {
     turf = [],
     patch = group(beds),
     dark = []
+  const border = lawnEdging(patch)
   for (let sx of [-1, 1])
     for (let sz of [-1, 1]) {
       const x = sx * 26,
         z = sz * 19
-      box(patch, m.stone, x, 0.139, z, 38.66, 0.095, 24.66)
+      border(x, z)
       const geo = new T.PlaneGeometry(38, 24).rotateX(-Math.PI / 2)
       const uv = geo.attributes.uv
       for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * 11.5, uv.getY(i) * 7.25)

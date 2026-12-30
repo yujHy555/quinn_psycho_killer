@@ -80,13 +80,13 @@ export function metal(kind) {
     color: gold ? 0xffd46b : 0xe3e3de,
     map: gold ? null : patina,
     metalness: gold ? 0.988 : 0.88,
-    roughness: gold ? 0.238 : 0.46,
+    roughness: gold ? 0.285 : 0.49,
     roughnessMap: wear,
     normalMap: micro,
     normalScale: new T.Vector2().setScalar(gold ? 0.096 : 0.21),
     clearcoat: gold ? 0.27 : 0.062,
     clearcoatRoughnessMap: wear,
-    clearcoatRoughness: gold ? 0.124 : 0.37,
+    clearcoatRoughness: gold ? 0.218 : 0.37,
   })
   mat.userData.polish = true
   return mat
@@ -124,15 +124,27 @@ export function reflections(view) {
     clock = 0,
     lastTime = -10
   const source = scene.environment
+  const polish = new Set()
+  view.foreground.traverse((o) => {
+    if (o.material?.userData?.polish) polish.add(o.material)
+  })
+  function apply(map) {
+    for (const m of polish)
+      if (m.envMap !== map) {
+        m.envMap = map
+        m.envMapIntensity = 0.96
+        m.needsUpdate = true
+      }
+  }
   return () => {
     const high = view.settings.quality === 'High'
-    if (!high) {
+    if (!high || view.autoScale < 0.82) {
       last.set(999, 999, 999)
       face = 0
-      if (scene.environment !== source) scene.environment = source
+      apply(null)
       return
     }
-    if (++interval % (view.autoScale < 0.9 ? 5 : 2)) return
+    if (++interval % (view.autoScale < 0.94 ? 9 : 5)) return
     const p = game.p
     if (!face) {
       if (
@@ -166,7 +178,7 @@ export function reflections(view) {
     renderer.shadowMap.autoUpdate = update
     if (++face === 6) {
       target.texture.needsPMREMUpdate = true
-      scene.environment = target.texture
+      apply(target.texture)
       face = 0
       index = 1 - index
     }

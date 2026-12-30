@@ -100,7 +100,15 @@ export async function player(root, game, sky) {
      #include <opaque_fragment>`,
         )
   }
-  fur.castShadow = fur.receiveShadow = true
+  // A cached city shadow map can contain the basket from an earlier frame.
+  // Keep that shadow on the street, never sample it back onto moving fur.
+  fur.castShadow = true
+  fur.receiveShadow = false
+  fur.material.emissive.setRGB(0.014, 0.006, 0.002)
+  const tail = ['tail_1', 'tail_2', 'tail_3', 'tail_4'].map((name) => {
+    const bone = model.getObjectByName(name)
+    return { bone, raw: bone.quaternion.clone(), smooth: bone.quaternion.clone() }
+  })
   fur.frustumCulled = false
   const head = model.getObjectByName('head'),
     neck = model.getObjectByName('spine_5')
@@ -116,6 +124,9 @@ export async function player(root, game, sky) {
   const ears = ['ear_1_l', 'ear_1_r'].map((k) => {
     const ear = model.getObjectByName(k)
     return { ear, scale: ear.scale.clone() }
+  })
+  rider.traverse((o) => {
+    if (o.isMesh) o.receiveShadow = false
   })
   let blob = shadow(root, 0, 0, 0, 1.62, 2.17)
   const stance = footing(game, g, model, blob)
@@ -135,8 +146,7 @@ export async function player(root, game, sky) {
   act.Idle.play()
   current = 'Idle'
   return (dt) => {
-    let p = game.p,
-      t = game.time
+    const p = game.p
     if (p.riding) {
       chassis(rider, p, p, false)
       g.position.set(0, matTop + 0.0107, -0.057)
@@ -172,12 +182,20 @@ export async function player(root, game, sky) {
       else play('Fall')
     } else if (p.meow > 0.2) play('Bark', 1.8)
     else if (p.sneak) play('Sneak', pace * 0.94)
-    else if (p.speed > 6.3) play('Run', pace / 5.6)
-    else if (p.speed > 2.6) play('Trot', pace / 3.3)
+    else if (p.speed > (current === 'Run' ? 5.9 : 6.3)) play('Run', pace / 5.6)
+    else if (p.speed > (current === 'Trot' ? 2.38 : 2.6)) play('Trot', pace / 3.3)
     else if (p.speed > 0.21) play('Walk', pace / 1.67)
     else play('Idle')
     head.rotation.x += lastLift
+    // Restore the authored pose before each mixer pass so damping cannot
+    // accumulate. Quaternion filtering smooths the seam of the seated loop.
+    for (const t of tail) t.bone.quaternion.copy(t.raw)
     mixer.update(dt)
+    const amount = 1 - Math.exp(-dt * (p.riding ? 19 : 32))
+    for (const t of tail) {
+      t.raw.copy(t.bone.quaternion)
+      t.bone.quaternion.copy(t.smooth.slerp(t.raw, amount))
+    }
     for (let { ear, scale } of ears) ear.scale.copy(scale).multiplyScalar(p.riding ? 0.56 : 1)
     lastLift = p.riding ? 0.195 : p.grounded ? 0.163 : 0
     head.rotation.x -= lastLift
@@ -186,7 +204,7 @@ export async function player(root, game, sky) {
     gear()
     coat.value.set(coats[game.profile.coat])
     cloth(dt)
-    fur.material.emissive.setRGB(p.hurt ? Math.max(0, Math.sin(t * 20)) * 0.87 : 0, 0.015, 0)
+
     blob.position.set(p.x, game.floorAt(p.x, p.z, p.y).h + 0.036, p.z)
     blob.visible = !p.riding
   }

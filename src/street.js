@@ -309,10 +309,10 @@ export function rig(g, r) {
       for (let j = 0; j < 3; j++) box(g, m.oak, 0, 0.625 + j * 0.14, -0.24, 2.16, 0.124, 0.065)
       break
     case 'awning':
-      box(g, m.blinds[r.style], 0, 0.262, 0, r.w, 0.08, 1.42).rotation.x = 0.307
-      box(g, m.blinds[r.style], 0, 0.05, 0.675, r.w, 0.18, 0.055)
+      box(g, m.blinds[r.style], 0, 0.282, 0, r.w, 0.056, 1.237).rotation.x = 0.298
+      box(g, m.blinds[r.style], 0, 0.055, 0.604, r.w, 0.11, 0.044)
       for (let d of [-1, 1])
-        stick(g, m.black, V((d * r.w) / 2, -0.4, -0.68), V((d * r.w) / 2, 0.04, 0.65), 0.028)
+        stick(g, m.black, V((d * r.w) / 2, -0.12, -0.73), V((d * r.w) / 2, 0.08, 0.59), 0.028)
       break
     case 'dish': {
       cyl(g, m.aluminium, 0, 0.54, 0, 0.054, 1.08)
@@ -356,9 +356,10 @@ export function robot(g, r) {
   // Separate brackets on the far side of the footway, opposite the lenses.
   const sx = r.s * 1.29,
     sz = r.t * 1.29
-  cyl(g, m.pole, sx, 1.77, sz, 0.062, 3.54, 0.062, 14)
+  const height = 3.54 + r.lift
+  cyl(g, m.pole, sx, height / 2, sz, 0.062, height, 0.062, 14)
   for (let ew of [0, 1]) {
-    let board = group(g, sx, 3.265 - ew * 0.475, sz)
+    let board = group(g, sx, r.lift + 3.265 - ew * 0.475, sz)
     board.rotation.y = ew ? 0 : Math.PI / 2
     const center = ew ? r.s * 1.023 : -r.t * 1.023
     fillet(board, m.aluminium, center, 0, 0, 1.88, 0.42, 0.059)

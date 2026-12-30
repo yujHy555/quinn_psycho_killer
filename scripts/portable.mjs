@@ -12,6 +12,7 @@ const types = {
 }
 let html = readFileSync('dist/index.html', 'utf8')
 for (let file of readdirSync('dist', { recursive: true })) {
+  if (file === 'audio/casters.wav' || file === 'art/surfaces/facade.webp') continue
   const mime = types[path.extname(file)]
   if (mime)
     assets['/' + file.split(path.sep).join('/')] =

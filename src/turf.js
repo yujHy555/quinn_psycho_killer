@@ -7,7 +7,7 @@ const mow = `
 float passTone(vec2 p) {
   float tracks = cos(1.142 * p.x + .04*sin(8.*p.y)+.021*sin(17.*p.y));
   float variation = sin(p.x*1.46+p.y*.72)*sin(p.y*1.33-p.x*.86);
-  return (.74 + .46*smoothstep(-.14,.14,tracks)) * (1.+.048*variation);
+  return (.795 + .355*smoothstep(-.23,.23,tracks)) * (1.+.048*variation);
 }
 `
 export function lawnMaterial() {
@@ -32,7 +32,9 @@ export function lawnMaterial() {
         '#include <map_fragment>',
         `
     #include <map_fragment>
-    diffuseColor.rgb*=passTone(turfXZ);
+    vec2 edge=vec2(19.,12.)-abs(abs(turfXZ-vec2(58.5,45.))-vec2(26.,19.));
+    float rim=smoothstep(.0,.13,min(edge.x,edge.y));
+    diffuseColor.rgb*=passTone(turfXZ)*mix(vec3(.58,.47,.36),vec3(1.),rim);
   `,
       )
   }

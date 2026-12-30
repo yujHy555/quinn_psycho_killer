@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { square, elevation } from './layout.js'
+import { square, elevation, viaduct, deckY, grade } from './layout.js'
 import { V, group, mesh, bake, tex, box } from './art.js'
 import { finish as m } from './materials.js'
 
@@ -43,7 +43,7 @@ function foliageMap() {
   return map
 }
 function volume(far = false) {
-  const geo = new T.SphereGeometry(1, far ? 9 : 16, far ? 6 : 10)
+  const geo = new T.SphereGeometry(1, far ? 8 : 14, far ? 5 : 9)
   const { position: pos, normal: norm } = geo.attributes
   const color = []
   for (let i = 0; i < pos.count; i++) {
@@ -113,12 +113,9 @@ export function foliageDetail(count, seed) {
   return geo
 }
 
-// Fluted stems and tapered branches, with metre-scale UVs on the bark.
-function branch(g, start, end, r0, r1, sides = 6) {
-  const axis = end.clone().sub(start),
-    h = axis.length(),
-    q = start.clone().lerp(end, 0.5)
-  const geo = new T.CylinderGeometry(r1, r0, h, sides, r0 > 0.15 ? 7 : 1, true)
+// One fluted trunk and one tapered branch geometry for the whole district.
+function stem(sides, rows, ratio, root = false) {
+  const geo = new T.CylinderGeometry(ratio, 1, 1, sides, rows, true)
   const { position: p, uv } = geo.attributes
   for (let i = 0; i < p.count; i++) {
     const a = uv.getX(i) * Math.PI * 2,
@@ -127,19 +124,32 @@ function branch(g, start, end, r0, r1, sides = 6) {
       1 +
       0.066 * Math.cos(5 * a + 2 * t) +
       0.027 * Math.sin(7 * a - t) +
-      (r0 > 0.15 ? 0.4 * (1 - t) ** 6 : 0)
-    p.setXYZ(i, p.getX(i) * f + r0 * 0.17 * Math.sin(t * Math.PI), p.getY(i), p.getZ(i) * f)
-    uv.setXY(i, (a * (r0 + r1)) / 2.6, (t * h) / 1.3)
+      (root ? 0.4 * (1 - t) ** 6 : 0)
+    p.setXYZ(i, p.getX(i) * f + (root ? 0.17 * Math.sin(t * Math.PI) : 0), p.getY(i), p.getZ(i) * f)
+    uv.setXY(i, uv.getX(i) * (root ? 0.79 : 0.33), t * (root ? 2.05 : 0.91))
   }
   geo.computeVertexNormals()
-  const obj = mesh(g, geo, m.bark, q.x, q.y, q.z)
-  obj.quaternion.setFromUnitVectors(V(0, 1, 0), axis.normalize())
+  return geo
+}
+function branch(tree, start, end, r0, r1, sides, far = false) {
+  const axis = V().subVectors(end, start),
+    height = axis.length()
+  const center = V().lerpVectors(start, end, 0.5).multiplyScalar(tree.s).add(tree.center)
+  const mat = new T.Matrix4().compose(
+    center,
+    new T.Quaternion().setFromUnitVectors(V(0, 1, 0), axis.normalize()),
+    V(r0, height, r0).multiplyScalar(tree.s),
+  )
+  if (far) tree.distant.push(mat)
+  else if (r0 > 0.15) tree.base = mat
+  else if (start.y < 0.5 || r0 < 0.06) tree.fine.push(mat)
+  else tree.forks.push(mat)
 }
 
 export function trees(scene, game, shrubs, camera) {
   const rand = randStream(47641)
   const lists = [],
-    roots = new Map(),
+    roots = [],
     dabs = []
   const colors = ['#83ad3c', '#6fa739', '#a0ba47', '#638f3b', '#7ca638', '#90b24f']
   const petals = ['#c488ea', '#be78ee', '#ad7be5', '#c28aea']
@@ -154,20 +164,33 @@ export function trees(scene, game, shrubs, camera) {
     const tint = new T.Color(color).multiplyScalar(shade)
     lists.push({ x, y, z, mat, tint, bush, size: Math.max(w, h, d) })
   }
-  for (const t of game.city.solids) {
+  const beds = group(scene)
+  // Plant only the approach verges, leaving clear views of the depot.
+  const verges = []
+  for (const side of [-1, 1])
+    for (let i = 0; i < 5; i++) {
+      const z = 119 + i * 11.9 + (side > 0 ? 3 : 0)
+      verges.push({
+        kind: 'trunk',
+        x: viaduct(z) + side * (i % 2 ? 17.1 : 13.9),
+        z,
+        base: deckY(z) + 0.074,
+        bloom: (i + side) % 3 === 0,
+        scale: 0.93 + 0.38 * Math.sin(1.18 * i + side) ** 2,
+      })
+    }
+  for (const t of [...game.city.solids, ...verges]) {
     if (t.kind !== 'trunk' && t.kind !== 'tree') continue
     const { x, z, base: y, bloom } = t,
       s = t.scale || 1
-    const id = Math.floor(x / 37) * 100 + Math.floor(z / 37)
-    if (!roots.has(id)) roots.set(id, group(scene))
-    const trunk = group(roots.get(id), x, y, z)
-    trunk.scale.setScalar(s)
+    const trunk = { s, center: V(x, y, z), fine: [], forks: [], distant: [] }
+    roots.push(trunk)
     const radius = t.kind === 'tree' ? 1.42 : 1.21
     const palette = bloom ? petals : colors,
       tone = palette[Math.floor(rand() * palette.length)]
     const lean = V((rand() - 0.5) * 0.55, 2.67, (rand() - 0.5) * 0.37)
     branch(trunk, V(0, -0.017, 0), lean, 0.203, 0.107, 17)
-    if (t.kind === 'tree') box(trunk, '#453635', 0, 0.012, 0, 1.19, 0.018, 1.19)
+    if (t.kind === 'tree') box(beds, '#453635', x, y + 0.012, z, 1.19 * s, 0.018, 1.19 * s)
     for (let j = 0; j < 6; j++) {
       const a = j * 2.39
       branch(trunk, V(0, 0.36, 0), V(0.41 * Math.sin(a), 0.022, 0.41 * Math.cos(a)), 0.092, 0.021)
@@ -187,6 +210,7 @@ export function trees(scene, game, shrubs, camera) {
       elbow.y -= 0.13
       branch(trunk, fork, elbow, 0.108, 0.065)
       branch(trunk, elbow, v, 0.069, 0.032)
+      branch(trunk, fork, v, 0.098, 0.05, 4, true)
       const size = 0.76 + rand() * 0.449
       const light = (j < 5 ? 0.87 : 1.08) * (0.89 + rand() * 0.28)
       spray(
@@ -218,9 +242,9 @@ export function trees(scene, game, shrubs, camera) {
         )
       }
     }
-    dabs.push([x, y + 0.018, z, s * 3.9, s * 3.9, 1, 0, -Math.PI / 2])
+    dabs.push([x, y + 0.018, z, s * 3.9, s * 3.9, 1, 0, -Math.PI / 2 - Math.atan(grade(z))])
   }
-  for (const g of roots.values()) bake(g)
+  bake(beds, false)
   for (const [x, z] of shrubs) {
     const tone = colors[Math.floor(rand() * colors.length)]
     for (let i = 0; i < 5; i++) {
@@ -240,6 +264,20 @@ export function trees(scene, game, shrubs, camera) {
   }
   const wind = { value: 0 }
   const base = new T.MeshLambertMaterial({ map: foliageMap(), vertexColors: true })
+  base.onBeforeCompile = (s) => {
+    s.uniforms.wind = wind
+    s.vertexShader =
+      'uniform float wind;\n' +
+      s.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+     #include <begin_vertex>
+     vec3 seed=instanceMatrix[3].xyz;
+     transformed.x+=.018*sin(wind+seed.x*.81+seed.z)*(position.y+.82);
+     transformed.z+=.012*cos(wind*.75+seed.z)*(position.y+.72);
+    `,
+      )
+  }
   const leaves = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true })
   leaves.onBeforeCompile = (s) => {
     s.uniforms.wind = wind
@@ -265,8 +303,8 @@ export function trees(scene, game, shrubs, camera) {
   const clip = new T.Frustum(),
     vp = new T.Matrix4(),
     sphere = new T.Sphere()
-  function fleet(geo, material, cast = false) {
-    const obj = new T.InstancedMesh(geo, material, lists.length)
+  function fleet(geo, material, cast = false, count = lists.length) {
+    const obj = new T.InstancedMesh(geo, material, count)
     obj.frustumCulled = false
     obj.castShadow = cast
     obj.receiveShadow = true
@@ -277,52 +315,89 @@ export function trees(scene, game, shrubs, camera) {
   }
   const crowns = fleet(volume(), base, true),
     far = fleet(volume(true), base, true)
-  const near = fleet(foliageDetail(480, 391), leaves)
-  const middle = fleet(foliageDetail(94, 555), leaves)
+  const near = fleet(foliageDetail(395, 391), leaves, false, 200)
+  const middle = fleet(foliageDetail(83, 555), leaves, false, 200)
   function emit(o, a) {
     o.setMatrixAt(o.count, a.mat)
     o.setColorAt(o.count++, a.tint)
   }
-  let last = ''
+  const trunks = fleet(stem(14, 5, 0.53, true), m.bark, true, roots.length)
+  const twigs = fleet(stem(5, 1, 0.51), m.bark, true, roots.length * 27)
+  const lowStem = fleet(stem(6, 1, 0.51, true), m.bark, true, roots.length)
+  const lowFork = fleet(stem(4, 1, 0.51), m.bark, false, roots.length * 8)
+  const layers = [crowns, far, near, middle, trunks, twigs, lowStem, lowFork]
+  const lastCam = V(999, 999, 999),
+    lastDir = new T.Quaternion()
+  let quality = null,
+    aspect = 0,
+    fov = 0
   return {
     dabs,
     update() {
       wind.value = game.time * 1.7
-      const p = game.p,
-        q = game.quality,
+      const q = game.quality,
         fast = q === 'Fast',
         high = q === 'High'
       const cam = camera.position,
         dir = camera.quaternion
-      const key =
-        [cam.x, cam.y, cam.z].map((v) => Math.round(v * 2)).join(',') +
-        [dir.x, dir.y, dir.z, dir.w].map((v) => Math.round(v * 80)).join(',') +
-        q +
-        camera.aspect
-      if (key === last) return
-      last = key
+      if (
+        q === quality &&
+        aspect === camera.aspect &&
+        Math.abs(fov - camera.fov) < 1.5 &&
+        lastCam.distanceToSquared(cam) < 1.25 &&
+        Math.abs(lastDir.dot(dir)) > 0.99955
+      )
+        return
+      lastCam.copy(cam)
+      lastDir.copy(dir)
+      quality = q
+      aspect = camera.aspect
+      fov = camera.fov
       vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       clip.setFromProjectionMatrix(vp)
-      crowns.count = far.count = near.count = middle.count = 0
-      near.geometry.setDrawRange(0, 6 * (fast ? 245 : high ? 480 : 380))
-      middle.geometry.setDrawRange(0, 6 * (fast ? 48 : high ? 94 : 76))
+      for (const obj of layers) obj.count = 0
+      for (const tree of roots) {
+        const d = cam.distanceToSquared(tree.center)
+        if (d > 24500) continue
+        sphere.center.copy(tree.center)
+        sphere.center.y += 2 * tree.s + elevation(tree.center.x, tree.center.z)
+        sphere.radius = tree.s * 3.1 + 1.6 + 0.061 * Math.sqrt(d)
+        const seen = clip.intersectsSphere(sphere)
+        if (!seen && d > 780) continue
+        const close = seen && d < (fast ? 289 : high ? 1521 : 676)
+        const stem = close ? trunks : lowStem
+        stem.setMatrixAt(stem.count++, tree.base)
+        if (close) {
+          for (const mat of tree.forks) twigs.setMatrixAt(twigs.count++, mat)
+          for (const mat of tree.fine) twigs.setMatrixAt(twigs.count++, mat)
+        } else {
+          for (const mat of tree.distant) lowFork.setMatrixAt(lowFork.count++, mat)
+        }
+      }
+      near.geometry.setDrawRange(0, 6 * (high ? 330 : 212))
+      middle.geometry.setDrawRange(0, 6 * (high ? 71 : 42))
       for (const a of lists) {
         const dx = cam.x - a.x,
           dz = cam.z - a.z,
           d = dx * dx + dz * dz
         if (d > 22500) continue
         sphere.center.set(a.x, a.y + elevation(a.x, a.z), a.z)
-        sphere.radius = a.size * 1.52 + 1.36 + Math.sqrt(d) * 0.058
+        sphere.radius = a.size * 1.52 + 1.52 + Math.sqrt(d) * 0.082
         const seen = clip.intersectsSphere(sphere)
-        if (seen || d < 2320) emit(seen && d < (fast ? 250 : high ? 1370 : 619) ? crowns : far, a)
-        if (!seen) continue
-        if (d < (fast ? 50 : high ? 245 : 132)) emit(near, a)
-        else if (d < (fast ? 625 : high ? 3136 : 1521)) emit(middle, a)
+        if (seen || d < 900) emit(seen && d < (fast ? 210 : high ? 825 : 410) ? crowns : far, a)
+        if (!seen || !a.bush || fast) continue
+        if (d < (high ? 128 : 70)) emit(near, a)
+        else if (d < (high ? 640 : 364)) emit(middle, a)
       }
-      for (const o of [crowns, far, near, middle]) {
+      for (const o of layers) {
         o.visible = o.count > 0
-        o.instanceMatrix.needsUpdate = true
-        if (o.instanceColor) o.instanceColor.needsUpdate = true
+        if (!o.count) continue
+        for (const attr of [o.instanceMatrix, o.instanceColor])
+          if (attr) {
+            attr.clearUpdateRanges()
+            attr.addUpdateRange(0, o.count * attr.itemSize)
+            attr.needsUpdate = true
+          }
       }
     },
   }

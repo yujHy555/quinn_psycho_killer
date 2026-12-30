@@ -5,11 +5,29 @@ export const X = [-122, 0, 117],
 export const columns = ['Bertha St', 'De Beer St', 'Melle St'],
   rows = ['Jorissen St', 'De Korte St', 'Juta St']
 export const square = { x: 58.5, z: 45 }
-export function viaduct(z) {
-  return z < 236.5
-    ? -122 + (Math.max(0, z - 90) * 7.51) / 146.5
-    : -114.49 + ((z - 236.5) * 26.55) / 232.02
+// Game-designed S-bend. Match both original road tangents at the endpoints.
+// The road drops relative to the city grade, then levels out above the yard.
+export const yardDrop = 10.8
+export function deckY(z) {
+  if (z <= 114) return 0
+  if (z >= 236.5) return -yardDrop
+  const t = (z - 114) / 122.5
+  return -yardDrop * t * t * (3 - 2 * t)
 }
+export function grade(z) {
+  if (z <= 114 || z >= 236.5) return 0
+  const t = (z - 114) / 122.5
+  return (-6 * yardDrop * t * (1 - t)) / 122.5
+}
+export function viaduct(z) {
+  if (z >= 236.5) return -114.49 + ((z - 236.5) * 26.55) / 232.02
+  const x = -122 + (Math.max(0, z - 90) * 7.51) / 146.5
+  if (z <= 110) return x
+  const t = (z - 110) / 126.5
+  const end = (26.55 / 232.02 - 7.51 / 146.5) * 126.5
+  return x + end * t * t * (t - 1) + 8.2 * Math.sin(2 * Math.PI * t) * Math.sin(Math.PI * t) ** 2
+}
+export const tangent = (z) => (viaduct(z + 0.05) - viaduct(z - 0.05)) / 0.1
 export function street(x, z) {
   if (z > 102) return z >= 236 ? 'Nelson Mandela Bridge' : 'Bertha St'
   let best = Infinity,
@@ -40,6 +58,7 @@ export const roughness = (x, z) =>
     Math.max(0, Math.min(z > 95 ? 113 - z : 95, Math.abs(x - 53) - 34, Math.abs(x + 55) - 11) / 7),
   )
 export function asphalt(x, z) {
+  if (z >= 105) return deckY(z)
   let h =
     0.009 * Math.sin(2.3 * x + z) * Math.sin(2.24 * z - x) + 0.006 * Math.sin(4.2 * x + 3.7 * z)
   for (let a of pits) {
@@ -126,7 +145,16 @@ export function district() {
         prop('landing', a + 4.57, zz, 1.34, 2.06, y + 3.13, y + 3.3, 'metal', { end: j === 3 })
         for (let dir of [-1, 1]) {
           if (dir === -1 && j === 3) continue
-          solid('rail', a + 4.57, zz + dir * 0.96, 1.34, 0.067, y + 3.3, y + 4.25, 'metal')
+          solid(
+            'rail',
+            a + 4.57 - (j === 3 ? 0.016 : 0),
+            zz + dir * 0.96,
+            1.34 - (j === 3 ? 0.032 : 0),
+            0.067,
+            y + 3.3,
+            y + 4.25,
+            'metal',
+          )
         }
         if (j === 3) {
           prop('roofdeck', a + 4.57, front + 0.675, 1.34, 1.15, h - 0.17, h, 'metal')
@@ -158,25 +186,25 @@ export function district() {
           white: (floor + style) % 2 === 0,
         })
         if (y + 3.31 < h) {
-          prop('balcony', x, front + sign * 0.86, 3.95, 1.74, y + 3.08, y + 3.3, 'metal', { sign })
+          prop('balcony', x, front + sign * 0.86, 3.95, 1.72, y + 3.08, y + 3.3, 'metal', { sign })
           solid('rail', x, front + sign * 1.69, 3.95, 0.055, y + 3.3, y + 4.27, 'metal')
           for (let r of [-1, 1])
             solid('rail', x + r * 1.94, front + sign * 0.86, 0.07, 1.69, y + 3.3, y + 4.27, 'metal')
         }
       }
-      for (let side of [-1, 1])
-        if (w > 18) {
-          const width = w / 2 - 5.15
+      if (w > 18)
+        for (const bay of shopfronts(b)) {
+          if (Math.abs(bay.x) < 2 || (bay.x > 0 && bay.i === 0 && bay.ww < 4)) continue
           prop(
             'awning',
-            x + side * (4.72 + width / 2),
-            front + sign * 0.69,
-            width,
-            1.38,
-            2.75,
-            3.27,
+            x + sign * bay.x,
+            front + sign * 0.835,
+            bay.ww - 0.12,
+            1.22,
+            2.31,
+            2.81,
             'tile',
-            { sign, style: (style + (side + 1) / 2) % 3 },
+            { sign, style: (style + (bay.x > 0 ? 1 : 0)) % 3 },
           )
         }
     }
@@ -259,7 +287,7 @@ export function district() {
           }
           if (k % 2 === 0) {
             loose('bin', x + sign * 3.28, b.z + sign * (b.d * 0.5 + 1.32), 0.15, { sign })
-            if (k === 0) loose('box', x + sign * 4.15, b.z + sign * (b.d * 0.5 + 1.51))
+            if (k === 0) loose('box', x + sign * 2.35, b.z + sign * (b.d * 0.5 + 1.51))
             loose('tyre', x + 5.2, z - sign * 4, h)
           }
         }
@@ -282,6 +310,9 @@ export function district() {
       for (let s of [-1, 1])
         for (let t of [-1, 1]) {
           let border = i + s * 0.5 < 0 || i + s * 0.5 > 2 || j + t * 0.5 < 0 || j + t * 0.5 > 2
+          // A higher street-name bracket clears the commercial fascia
+          // when looking across the carriageway from the playable side.
+          const lift = border ? 0.91 : 0.48
           solid(
             'signpost',
             x + s * 8.14,
@@ -289,7 +320,7 @@ export function district() {
             0.13,
             0.13,
             border ? 0 : 0.15,
-            3.54,
+            (border ? 0 : 0.15) + 3.54 + lift,
             'metal',
             { radius: 0.066 },
           )
@@ -299,8 +330,8 @@ export function district() {
             z + t * 8.14,
             1.88,
             0.062,
-            (border ? 0 : 0.15) + 2.57,
-            (border ? 0 : 0.15) + 3.0,
+            (border ? 0 : 0.15) + lift + 2.57,
+            (border ? 0 : 0.15) + lift + 3.0,
             'metal',
           )
           solid(
@@ -309,8 +340,8 @@ export function district() {
             z + t * 9.16,
             0.062,
             1.88,
-            (border ? 0 : 0.15) + 3.055,
-            (border ? 0 : 0.15) + 3.475,
+            (border ? 0 : 0.15) + lift + 3.055,
+            (border ? 0 : 0.15) + lift + 3.475,
             'metal',
           )
           robots.push(
@@ -323,7 +354,7 @@ export function district() {
               border ? 0 : 0.15,
               3.56,
               'metal',
-              { s, t, i, j, radius: 0.145 },
+              { s, t, i, j, lift, radius: 0.145 },
             ),
           )
         }
@@ -375,8 +406,8 @@ export function district() {
   ])
     prop('tree', x, z, 0.48, 0.48, 0.15, 5.4, 'wood', { radius: 0.245, bloom })
   for (let [x, z] of [
-    [-104.3, -8.02],
-    [-91.54, -8.21],
+    [-106.26, -8.02],
+    [-92.51, -8.21],
     [-42, 7.72],
   ])
     prop('benchSeat', x, z, 2.18, 0.7, 0.15, 1.12, 'wood', { sign: z > 0 ? -1 : 1 })
@@ -399,15 +430,15 @@ export function district() {
   ramp(-53, -84.9, -1, 0)
   ramp(47, 92, -1, 0, 7, 2.25)
   ramp(-124, 63, 0, 1, 7, 2)
-  for (let z = 128; z < 462; z += 17) fish(viaduct(z) + 2, z)
-  parked(-116, 121, 0, Math.PI)
+  for (let z = 128; z < 462; z += 17) fish(viaduct(z) + 2, z, deckY(z) + 0.85)
+  parked(-116.26, 110, 0, Math.PI)
   // Low detour barriers at the limits of the playable roads.
   const gate = (x, z, ew, length = 14) =>
-    prop('barrier', x, z, ew ? 0.72 : length, ew ? length : 0.72, 0, 1.12)
+    prop('barrier', x, z, ew ? 0.72 : length, ew ? length : 0.72, deckY(z), deckY(z) + 1.12)
   for (let x of [-135.45, 130.45]) gate(x, 1.5, true, 204)
-  gate(-2.5, -100.45, false, 266)
-  gate(8.5, 103.45, false, 244)
-  gate(-132.4, 103.45, false, 5.9)
+  gate(-2.5, -100.45, false, 265.16)
+  gate(8.29, 103.45, false, 243.58)
+  gate(-132.265, 103.45, false, 5.63)
 
   gate(viaduct(468.42), 468.42, false, 16)
   return {
@@ -429,4 +460,34 @@ export function district() {
     parked,
     ramp,
   }
+}
+
+// The first flight needs a continuous display window beneath it. One wider
+// shop puts the entrance past the low steps and clear of the landing posts.
+export function shopfronts(b) {
+  const { w } = b,
+    under = !b.office && !b.escape
+  const bays = []
+  const windows = under
+    ? [
+        [-w / 2 + 0.39, -4.12],
+        [-1.62, 1.62],
+        [1.95, w / 2 - 0.39],
+      ]
+    : [
+        [-w / 2 + 0.39, -4.12],
+        [-2.43, w / 2 - 0.39],
+      ]
+  for (let [left, right] of windows) {
+    const shops = b.escape && left < -3 ? 1 : Math.max(1, Math.round((right - left) / 4.54))
+    const span = (right - left) / shops
+    for (let i = 0; i < shops; i++) {
+      const x = left + (i + 0.5) * span,
+        ww = span - 0.13
+
+      const entry = x + ww * 0.5 - 0.61
+      bays.push({ left, i, x, ww, entry })
+    }
+  }
+  return bays
 }

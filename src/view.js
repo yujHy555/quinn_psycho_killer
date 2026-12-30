@@ -1,3 +1,4 @@
+import { taxiClearance, taxiPose, bridgePullback } from './sightline.js'
 import { reflections } from './finishes.js'
 import { effects } from './effects.js'
 import * as T from 'three'
@@ -9,7 +10,7 @@ import { cityArt } from './city.js'
 import { trolley } from './trolley.js'
 import { player, pickups, preload } from './actors.js'
 import { clamp, damp, angle, dist, TAU } from './sim.js'
-import { within, slopeX, slopeZ, elevation } from './layout.js'
+import { within, slopeX, slopeZ, elevation, grade } from './layout.js'
 
 function atmosphere(scene, sky, moon, game) {
   const flare = document.querySelector('#vignette')
@@ -105,7 +106,7 @@ function atmosphere(scene, sky, moon, game) {
     const x = Math.round(p.x * 3) / 3,
       z = Math.round(p.z * 3) / 3
     if (refresh) {
-      const size = game.quality === 'High' ? 2048 : game.quality === 'Fast' ? 768 : 1280
+      const size = game.quality === 'High' ? 1792 : game.quality === 'Fast' ? 768 : 1280
       if (sun.shadow.mapSize.x !== size) {
         sun.shadow.map?.dispose()
         sun.shadow.map = null
@@ -150,7 +151,7 @@ export class View {
     this.shadowDue = 0
     gl.shadowMap.type = T.PCFSoftShadowMap
     this.scene = new T.Scene()
-    this.camera = new T.PerspectiveCamera(52, 1, 0.045, 590)
+    this.camera = new T.PerspectiveCamera(52, 1, 0.095, 525)
     this.yaw = Math.PI / 2
     this.focus = V()
     this.pitch = 0.204
@@ -162,17 +163,30 @@ export class View {
     this.frameCost = 0
     this.frames = 0
     this.visual = {}
+    this.interpolatedPlayer = null
     this.resize()
   }
   resize() {
     this.camera.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix()
-    this.renderer.setPixelRatio(
+    // Assigning the canvas size erases its pixels even at the same size.
+    // Defer the change until it can be followed immediately by a new frame.
+    this.sizePending = true
+  }
+  commitSize() {
+    if (!this.sizePending) return
+    this.sizePending = false
+    const dpr =
       Math.min(devicePixelRatio, Math.sqrt(2300000 / innerWidth / innerHeight), 1.7) *
-        this.scale *
-        this.autoScale,
+      this.scale *
+      this.autoScale
+    const canvas = this.renderer.domElement
+    if (
+      canvas.width === Math.floor(innerWidth * dpr) &&
+      canvas.height === Math.floor(innerHeight * dpr)
     )
-    this.renderer.setSize(innerWidth, innerHeight, false)
+      return
+    this.renderer.setDrawingBufferSize(innerWidth, innerHeight, dpr)
   }
   async init() {
     let loader = new T.TextureLoader()
@@ -196,20 +210,69 @@ export class View {
     this.fx = effects(rider, game)
     this.cat = await player(rider, game, sky)
     this.fish = pickups(rider, game)
-    this.probe = reflections(this)
-    this.carts = game.city.carts.map((a) => {
-      let root = group(rider),
-        drive = trolley(root, game)
-      return (dt) => {
-        root.visible = dist(a, game.p) < 48
-        if (root.visible) {
-          const active = game.p.riding && a === game.active
-          drive(active ? game.p : a, active ? game.p : {}, dt)
-        }
+    const driven = group(rider),
+      run = trolley(driven, game)
+    this.carts = [
+      (dt) => {
+        driven.visible = game.p.riding
+        if (driven.visible) run(game.p, game.p, dt)
+      },
+    ]
+    const parked = group(rider),
+      still = trolley(parked, game)
+    const origin = { x: 0, y: 0, z: 0, yaw: 0 }
+    let fitted
+    const idle = game.city.carts.map(() => group(rider))
+    // Share every wheel, wire, shader and texture among all stationary carts.
+    // Update only the local template once, then instance its static meshes.
+    still(origin, {}, 0)
+    const frame = parked.children[0]
+    const geometry = frame.clone()
+    geometry.traverse((o) => {
+      if (o.isSprite) o.visible = false
+    })
+    const patches = idle.map((root) => {
+      const copy = geometry.clone()
+      root.add(copy)
+      const blob = shadow(root, 0, 0.016, 0, 1.18, 1.62)
+      return { root, copy, blob }
+    })
+    parked.visible = false
+    this.carts.push((dt) => {
+      const pr = game.profile,
+        next = pr.flag + pr.paint * 10 + pr.basket * 100 + pr.boost * 1000 + pr.grip * 10000
+      if (fitted !== next) {
+        fitted = next
+        still(origin, {}, 0.016)
+      }
+
+      for (let i = 0; i < patches.length; i++) {
+        const a = game.city.carts[i],
+          { root, copy, blob } = patches[i]
+        root.visible =
+          (!game.p.riding || a !== game.active) &&
+          dist(a, game.p) < 43 &&
+          (a.y < 6 || game.p.y > a.y - 4)
+        root.matrixWorldAutoUpdate = root.visible
+        if (!root.visible) continue
+        root.position.set(a.x, a.y, a.z)
+        root.rotation.y = -a.yaw
+        blob.rotation.x = -Math.PI / 2 - Math.atan(grade(a.z) * Math.cos(a.yaw))
+        blob.rotation.y = Math.atan(grade(a.z) * Math.sin(a.yaw))
+        copy.rotation.set(a.pitch || 0, 0, a.bank || 0)
+        blob.visible = Math.abs(a.y - game.floorAt(a.x, a.z, a.y + 0.12).h) < 0.07
+        for (let j = 0; j < copy.children.length; j++)
+          copy.children[j].visible = frame.children[j].visible
       }
     })
-    await this.showroom(sky)
-    for (let i = 0; i < 15; i++) this.cat(0.021)
+    this.probe = reflections(this)
+    this.cat(0.016)
+    // Construct the second rig only when the workshop is first opened.
+    this.rotation = 0
+    this.shop = () => {
+      this.shop = () => {}
+      this.showroom(sky).catch((err) => console.error(err))
+    }
   }
   async showroom(sky) {
     const s = new T.Scene(),
@@ -230,7 +293,6 @@ export class View {
     const cart = group(s),
       motion = trolley(cart, preview),
       cat = await player(s, preview, sky)
-    this.rotation = 0
     this.shop = (mode, dt = 0.033) => {
       let foot = mode === 'cat'
       preview.time += dt
@@ -267,6 +329,7 @@ export class View {
       camera.updateProjectionMatrix()
       background.repeat.set(Math.min(1, ratio / 1.78), Math.min(1, 1.78 / ratio))
       background.offset.set((1 - background.repeat.x) / 2, (1 - background.repeat.y) * 0.34)
+      this.commitSize()
       this.renderer.render(s, camera)
     }
   }
@@ -289,17 +352,20 @@ export class View {
     const p = this.game.p,
       camera = this.camera
     this.since -= dt
-    if (p.riding && (p.speed > 0.16 || Math.abs(p.turn) > 0.03)) {
+    if (
+      p.riding &&
+      (p.speed > 0.16 || Math.abs(p.turn) > 0.03 || (p.grounded && p.floor?.kind === 'taxi'))
+    ) {
       if (Math.abs(p.steer) > 0.25) this.since = Math.min(this.since, 0.09)
       if (this.since < 0)
         this.yaw += angle(p.yaw - this.yaw) * (1 - Math.exp(-dt * (13.5 - 5 * p.drift)))
     }
     let pitch = this.pitch,
       aim = V(Math.sin(this.yaw), 0, -Math.cos(this.yaw))
-    const overview = this.zoom === 2 ? clamp((p.z - 125) / 60, 0, 1) : 0
-    pitch += overview * 0.408
+    const overview = bridgePullback(this.zoom, p.z)
+    pitch += overview * 0.62 - grade(p.z) * aim.z * 0.65
     const far =
-      (1 + overview * 2.45) *
+      (1 + overview) *
       [0.75, 1, 1.49][this.zoom] *
       (p.riding ? 4.69 : 3.45) *
       Math.max(1, Math.min(1.47, 0.83 / camera.aspect))
@@ -317,18 +383,6 @@ export class View {
     // Preserve follow distance near movable obstacles. Only opaque architecture
     // may pull the camera in. Sweep from the shoulder along the entire boom.
     const end = camera.position.clone()
-    for (let t of this.game.taxis) t.occludes = false
-    for (let i = 1; i <= 20; i++) {
-      const q = V().lerpVectors(this.focus, end, i / 20)
-      if (q.y < 2.42)
-        for (let t of this.game.taxis) {
-          const a = q.x - t.x,
-            b = q.z - t.z,
-            c = Math.cos(t.yaw),
-            s = Math.sin(t.yaw)
-          if (Math.abs(a * c + b * s) < 1.09 && Math.abs(a * s - b * c) < 2.84) t.occludes = true
-        }
-    }
     for (let i = 2; i <= 20; i++) {
       let v = V().lerpVectors(this.focus, end, i / 20)
       if (
@@ -346,6 +400,12 @@ export class View {
         break
       }
     }
+    // Evaluate the final boom only after resolving walls. A passing taxi
+    // can reveal the rider without toggling the entire vehicle off and on.
+    for (const t of this.game.taxis) {
+      const pose = taxiPose(t, this.game.renderBlend, (t.pose ??= {}))
+      pose.clearance = taxiClearance(pose, this.focus, camera.position)
+    }
     const shake = (p.shock || 0) * 0.31
     camera.position.y +=
       elevation(this.focus.x, this.focus.z) + shake * Math.cos(this.game.time * 119)
@@ -362,17 +422,45 @@ export class View {
     camera.lookAt(target)
     camera.updateMatrixWorld()
   }
-  draw(dt, blend = 1) {
+  // Compile materials including the dormant boost, prepare the environment,
+  // and draw the actual spawn under the opaque loading screen. Polling a fence
+  // lets the UI keep painting instead of blocking on gl.finish().
+  async warmFrame() {
+    const renderer = this.renderer
+    await renderer.compileAsync(this.scene, this.camera)
+    this.commitSize()
+    renderer.shadowMap.needsUpdate = true
+    this.renderStreet(this.camera)
+    const gl = renderer.getContext()
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!fence) return
+    gl.flush()
+    try {
+      while (!gl.isContextLost() && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+        await new Promise((resolve) => setTimeout(resolve, 12))
+      }
+    } finally {
+      gl.deleteSync(fence)
+    }
+    this.frames = this.frameCost = 0
+  }
+  draw(dt, blend = 1, warm = false) {
+    this.commitSize()
     const g = this.game,
       current = g.p,
       prev = g.previous
     if (prev && prev.riding === current.riding) {
+      if (this.interpolatedPlayer !== current) {
+        this.visual = {}
+        this.interpolatedPlayer = current
+      }
       const pose = Object.assign(this.visual, current)
       for (const key of [
         'x',
         'y',
         'z',
         'pitch',
+        'twist',
         'bank',
         'heave',
         'speed',
@@ -382,7 +470,8 @@ export class View {
         'vy',
         'drive',
       ]) {
-        pose[key] = prev[key] + (current[key] - prev[key]) * blend
+        const a = prev[key] ?? current[key] ?? 0
+        pose[key] = a + ((current[key] ?? a) - a) * blend
       }
       pose.yaw = prev.yaw + angle(current.yaw - prev.yaw) * blend
       g.p = pose
@@ -396,6 +485,7 @@ export class View {
       this.shadowDue = g.time + 1 / (fast ? 12 : high ? 36 : 22)
       this.shadowClock = g.clock
     }
+    g.renderBlend = blend
     this.chase(dt)
     this.sun(g.p, g.clock, this.camera, refresh)
     this.cat(dt)
@@ -403,20 +493,28 @@ export class View {
     this.city(dt)
     this.carts.forEach((fn) => fn(dt))
     this.fx.draw(dt, this.camera)
-    this.probe()
+    if (warm) {
+      g.p = current
+      return this.warmFrame()
+    }
+    if (g.time > 2.4) this.probe()
     shadow.needsUpdate = refresh
     this.renderStreet(this.camera)
     g.p = current
     // Tune resolution in slow steps. A vsync-limited 60 Hz display should not
     // trigger permanent downsampling just because its interval exceeds 10 ms.
-    this.fastest = Math.min(this.fastest || 1, dt > 0.005 ? dt : 1)
+    // Estimate display cadence from a run of fast frames rather than a
+    // single lucky timestamp. Aim for 10 ms on 100+ Hz displays.
+    if (dt >= 0.003 && dt < 0.0105) this.quickFrames = Math.min(16, (this.quickFrames || 0) + 1)
+    else if (dt > 0.013) this.quickFrames = Math.max(0, (this.quickFrames || 0) - 0.1)
+    if (this.quickFrames >= 5) this.highRefresh = true
     this.frameCost += Math.min(dt, 0.045)
     if (++this.frames >= 64) {
-      const budget = this.fastest <= 0.0098 ? 0.0101 : this.fastest < 0.013 ? 0.0136 : 0.0176
+      const budget = this.highRefresh ? 0.01005 : 0.0171
       const mean = this.frameCost / this.frames
       const slow = mean > budget * 1.08
       this.headroom = mean < budget * 0.96 ? (this.headroom || 0) + 1 : 0
-      const adjust = slow ? -0.085 : this.headroom >= 4 ? 0.055 : 0
+      const adjust = slow ? -0.07 : this.headroom >= 5 && mean < budget * 0.91 ? 0.035 : 0
       const scale = clamp(this.autoScale + adjust, fast ? 0.75 : high ? 0.68 : 0.72, 1)
       if (scale !== this.autoScale) {
         this.headroom = 0

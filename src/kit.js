@@ -16,7 +16,8 @@ export function headwear(head, game) {
     color: colors[0],
     metalness: 0.14,
     roughness: 0.235,
-    clearcoat: 0.89,
+    clearcoat: 0.78,
+    clearcoatRoughness: 0.23,
     side: T.DoubleSide,
   })
   // Elliptical shell, lowered ear protection and raised front edge.

@@ -4,8 +4,10 @@ Drive Quinn's shopping trolley through Braamfontein, collect golden fish, jump t
 
 ## Things to try
 
+- Try **Esc → Taxi roof** to land on a moving minibus. For paws instead of wheels, press **E** first. Jump off with **Space**. You can also jump onto a passing taxi directly from street level.
 - Use **Esc → Park** for the jacarandas, mown lawns and four opposing jumps. At the fountain, choose **Controls & settings → Clock** to try the night lighting. Listen as you drive away.
-- Use **Esc → Bridge** for the Nelson Mandela Bridge and railway depot. Cycle **V** to Wide for an elevated camera. Orbit with the mouse to look down the rows of carriages.
+- Use **Esc → Downhill** for the Bertha Descent, a game-designed S-bend dropping about 14 m on the approach to the rail yard. Follow the fish to the bridge.
+- Use **Esc → Bridge** for the Nelson Mandela Bridge and railway depot. Cycle **V** to Wide for a slightly higher view. Only Wide eases back automatically, by up to 10%. Orbit with the mouse to look down the rows of carriages.
 - Use **Esc → Square** for the pedestrian plaza and cobbles. Try **Rooftop Run** for the suspended crossing.
 - Hoot near a taxi, or stand in its path to hear its driver respond. Bins, crates, cones, loose barriers and tyres can move. The perimeter barriers keep the player on the map.
 - **Cart workshop** has a free testing mode. Switch it off to buy upgrades with fish. **Customise Quinn** previews his visor on foot and helmet in the trolley.
@@ -30,6 +32,8 @@ Drive Quinn's shopping trolley through Braamfontein, collect golden fish, jump t
 On touch devices, use the left thumbstick and action buttons. Tap or click once to enable audio if your browser blocks autoplay.
 
 ## Measure performance
+
+The top-right counter shows live FPS while driving or walking. It counts browser animation frames over half-second intervals and resets when the game is paused or the tab is hidden. The yellow loading screen stays up while the first view is prepared.
 
 Select **Controls & settings → Run 10-second benchmark** or press **F3** while driving. After warm-up, drive the same route in Fast, Balanced and High. Compare average FPS and the 95th percentile frame time. Lower frame times mean smoother delivery. A 100 FPS target needs 10 ms per frame and a display/browser capable of presenting at least 100 frames a second. Reported resolution is the final drawing buffer size. Counts are averages for the main render pass. Press F3 again to hide the results. The last completed run remains in settings for the session.
 

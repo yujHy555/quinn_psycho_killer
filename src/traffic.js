@@ -120,6 +120,11 @@ export function fleet() {
 export function traffic(game, dt) {
   const { taxis, p, time } = game
   for (let car of taxis) {
+    car.prevX = car.x
+    car.prevZ = car.z
+    car.prevYaw = car.yaw
+    car.prevWheel = car.wheel
+    car.prevRoll = car.roll
     const { s, k, path, speed } = car
     const a = path.sample(s),
       aim = path.sample(s + 5)
@@ -189,6 +194,8 @@ export function traffic(game, dt) {
     car.shift = offset
     car.x = b.x + offset * Math.cos(b.yaw)
     car.z = b.z + offset * Math.sin(b.yaw)
+    car.vx = (car.x - car.prevX) / dt
+    car.vz = (car.z - car.prevZ) / dt
     car.wheel += (car.speed * dt) / 0.36
     car.roll = damp(car.roll, clamp(angle(b.yaw + steer - car.yaw) * 0.25, -0.053, 0.053), 7, dt)
     car.yaw += angle(b.yaw + steer - car.yaw) * (1 - Math.exp(-11 * dt))

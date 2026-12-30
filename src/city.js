@@ -1,3 +1,11 @@
+import { directory } from './tenants.js'
+import { windowDisplay, fascia, shopMaterials } from './shops.js'
+import { perimeter } from './frontage.js'
+import { shopfronts } from './layout.js'
+import { lanes } from './lanes.js'
+import { markers } from './reflectors.js'
+import { headlights } from './lighting.js'
+import { adMaterials, wallBoard } from './transit.js'
 import { visibility } from './visibility.js'
 import { artwork, wiring } from './streetArt.js'
 import { garden } from './garden.js'
@@ -106,11 +114,12 @@ export const label = (str, bg = '#145042', fg = '#fff5df', font = 'bold 67px san
     }),
   })
 const steel = '#71717a'
-function house(root, b) {
+function house(root, b, lease) {
   const g = group(root, b.x, 0, b.z),
     { w, d, top: h, sign: s, style: k } = b
   g.rotation.y = s < 0 ? Math.PI : 0
   const z = d / 2
+  const hasAd = (b.z === -20.7 && b.x < -88) || (b.z === 20.7 && b.x > -60 && b.x < -38)
   const brick = k !== 3 && k !== 1 && !b.office
   box(g, brick ? m.brick : m.plaster, 0, h / 2 - 0.1, 0, w, h - 0.2, d)
   box(g, m.pavers, 0, h - 0.098, 0, w + 0.2, 0.195, d + 0.2)
@@ -202,6 +211,7 @@ function house(root, b) {
           wide = brick ? 1.49 : 2.47
         if (side === 0 && !b.escape && Math.abs(x) < 2.82) continue
         if (side === 0 && Math.abs(x + 3.28) < 1.48) continue
+        if (hasAd && side === 0 && f === 1 && Math.abs(x - 5.94) < 2.92 + wide * 0.5) continue
         const room =
           Math.abs(Math.floor(Math.sin(j * 3 + f * 7 + b.x * 77 + side + k) * 3387)) %
           m.windows.length
@@ -278,57 +288,34 @@ function house(root, b) {
   const under = !b.office && !b.escape
   if (under)
     for (let side of [-1, 1]) box(g, m.beam, 1.778 * side, 1.684, z + 0.117, 0.32, 3.08, 0.234)
-  const windows = under
-    ? [
-        [-w / 2 + 0.39, -4.12],
-        [-1.62, 1.62],
-        [1.95, w / 2 - 0.39],
-      ]
-    : [
-        [-w / 2 + 0.39, -4.12],
-        [-2.43, w / 2 - 0.39],
-      ]
-  for (let [left, right] of windows) {
-    const shops = Math.max(1, Math.round((right - left) / 4.54))
-    const span = (right - left) / shops
-    for (let i = 0; i < shops; i++) {
-      const x = left + (i + 0.5) * span,
-        ww = span - 0.13
-      const seed =
-        Math.abs(Math.floor(b.x * 7 + b.z * 3)) + i * 11 + (left < -3 ? 0 : left < 0 ? 5 : 14)
-      const timber = ['#224339', '#584233', '#22272a', '#673c26', '#53636d'][seed % 5]
-      const entry = x + ww * 0.5 - 0.61
-      // A recessed, glazed door with transom, brass pull and display windows.
-      plane(g, m.shops[seed % m.shops.length], x - 0.55, 1.49, z + 0.051, ww - 1.12, 2.66, 0)
-      plane(g, m.windows[seed % m.windows.length], entry, 1.446, z + 0.054, 1.08, 2.55, 0)
-      for (let a of [x - ww * 0.5, entry - 0.55, entry + 0.55])
-        box(g, timber, a, 1.55, z + 0.134, 0.098, 2.8, 0.193)
-      box(g, timber, x, 2.41, z + 0.148, ww, 0.113, 0.162)
-      box(g, timber, x - 0.55, 0.34, z + 0.147, ww - 1.16, 0.38, 0.19)
+  for (const { left, i, x, ww, entry } of shopfronts(b)) {
+    const seed =
+      Math.abs(Math.floor(b.x * 7 + b.z * 3)) + i * 11 + (left < -3 ? 0 : left < 0 ? 5 : 14)
+    const timber = ['#224339', '#584233', '#22272a', '#673c26', '#53636d'][seed % 5]
+    // A recessed, glazed door with transom, brass pull and display windows.
+    const firstFlight = b.escape && left < -3
+    const tenant = lease(b.x + s * x, b.z + s * z, firstFlight ? 32 : seed)
+    windowDisplay(g, tenant, x - 0.55, 1.44, z + 0.068, ww - 1.12, 1.85)
+    plane(g, m.glass[seed % 5], x, 2.61, z + 0.061, ww - 0.08, 0.31, 0)
+    plane(g, m.windows[seed % m.windows.length], entry, 1.446, z + 0.054, 1.08, 2.55, 0)
+    for (let a of [x - ww * 0.5, entry - 0.55, entry + 0.55])
+      box(g, timber, a, 1.55, z + 0.134, 0.098, 2.8, 0.193)
+    box(g, timber, x, 2.41, z + 0.148, ww, 0.113, 0.162)
+    box(g, timber, x - 0.55, 0.34, z + 0.147, ww - 1.24, 0.38, 0.19)
 
-      box(g, m.gold, entry - 0.349, 1.21, z + 0.199, 0.036, 0.47, 0.058)
-      if (ww > 3.55) box(g, timber, x - 0.55, 1.46, z + 0.078, 0.055, 2.38, 0.075)
-      const height = under && Math.abs(x) < 2 ? 2.99 : 3.088
-      box(g, timber, x, height, z + 0.083, ww, height < 3 ? 0.457 : 0.634, 0.166)
-      plane(
-        g,
-        m.signs[seed % m.signs.length],
-        x,
-        height,
-        z + 0.168,
-        ww - 0.08,
-        height < 3 ? 0.401 : 0.539,
-        0,
-      )
-      if (!b.escape && Math.abs(x) > 4.6) box(g, timber, x, 3.41, z + 0.24, ww, 0.15, 0.51)
-    }
+    box(g, m.gold, entry - 0.349, 1.21, z + 0.199, 0.036, 0.47, 0.058)
+    // The valance finishes below the lettering. Keep the header beneath
+    // the balcony slab, and shift the first stair shop clear of the flight.
+    const compact = under && Math.abs(x) < 2
+    const height = compact ? 2.985 : 3.12
+    const backing = compact ? 0.448 : 0.57
+    box(g, timber, x, height, z + 0.127, ww, backing, 0.254)
+    const sx = firstFlight ? -9.87 : x
+    const sw = firstFlight ? 2.25 : ww - 0.22
+    fascia(g, tenant, sx, height, z + 0.273, sw, backing - 0.051)
+    if (!compact) box(g, timber, x, 3.46, z + 0.18, ww, 0.11, 0.36)
   }
-  if ((b.z === -20.7 && b.x < -88) || (b.z === 20.7 && b.x > -60 && b.x < -38)) {
-    const x = 5.9
-    box(g, m.beam, x, 5.31, z + 0.327, 5.55, 2.77, 0.284)
-    plane(g, m.ads[b.z < 0 ? 0 : 1], x, 5.31, z + 0.489, 5.41, 2.6, 0)
-    for (let i of [-1, 1]) box(g, iron, x + 2.22 * i, 5.29, z + 0.13, 0.11, 3.17, 0.36)
-  }
+  if (hasAd) wallBoard(g, z, b.z < 0 ? 0 : 1)
 }
 function ramp(root, r, i) {
   const g = group(root, r.x, r.base, r.z),
@@ -396,8 +383,8 @@ function ramp(root, r, i) {
     box(g, m.iron, x, 0.048, -L * 0.161, 0.13, 0.096, L * 0.676)
   }
 }
-function roads(g, city) {
-  const slab = new T.PlaneGeometry(309, 227, 148, 110).rotateX(-Math.PI / 2),
+function roads(g, city, dashes) {
+  const slab = new T.PlaneGeometry(309, 227, 97, 72).rotateX(-Math.PI / 2),
     p = slab.attributes.position,
     uv = slab.attributes.uv
   for (let i = 0; i < p.count; i++) {
@@ -419,16 +406,14 @@ function roads(g, city) {
     mesh(g, geo, m.patch, 0, 0, 0)
   }
   for (let b of city.blocks) paving(g, b)
+  for (const mark of dashes)
+    if (!mark.bridge) stripe(g, mark.ew, mark.lane, 0, mark.station, 0.12, 2.27, m.ivory)
   for (let ew of [0, 1])
     for (let a of ew ? Z : X) {
       const limits = ew ? X : Z
       for (let j = 0; j < 2; j++) {
         let lo = limits[j] + 9,
           hi = limits[j + 1] - 9
-        for (let i = lo + 2; i < hi - 1; i += 5) {
-          if (!ew && city.medians.some((t) => t.x === a && Math.abs(t.z - i) < 12.83)) continue
-          stripe(g, ew, a, 0, i, 0.116, 2.27, m.ivory)
-        }
         for (let s of [-1, 1]) {
           stripe(g, ew, a, s * 5.51, (lo + hi) / 2, 0.115, hi - lo, m.yellow)
           for (let k = -5; k <= 5; k++)
@@ -505,12 +490,12 @@ function fixture(root, r) {
       ]
       for (let i = 0; i < 6; i++) {
         let h = 0.155 + i * 0.31
-        pts.push([0.97, h], [1.009, h + 0.06], [1.01, h + 0.262], [0.966, h + 0.299])
+        pts.push([0.964, h], [1.01, h + 0.055], [1.01, h + 0.262])
       }
       pts.push([0.96, 2.06], [0.83, 2.17], [0.45, 2.24], [0.42, 2.35], [0.01, 2.35])
       tankGeometry ??= new T.LatheGeometry(
         pts.map((p) => new T.Vector2(...p)),
-        24,
+        14,
       )
       mesh(g, tankGeometry, m.tank, 0, 0, 0)
       pipe(
@@ -533,11 +518,6 @@ function fixture(root, r) {
 }
 function assets() {
   artwork(m)
-  m.skyline = ['#cad2cb', '#e6b691', '#c18778', '#c7a6ac', '#a5a7ae', '#eecea8'].map((color) => {
-    const material = m.distant.clone()
-    material.color.set(color)
-    return material
-  })
   m.windows.push(
     ...[0, 1, 0, 1].map((i, j) => {
       const mat = m.windows[i].clone()
@@ -566,143 +546,8 @@ function assets() {
         metalness: 0.38,
       }),
   )
-  m.shops = [
-    m.shop,
-    ...['#f2ceae', '#98c2bd', '#dec2b2', '#baa498'].map((col) => {
-      const mat = m.shop.clone()
-      mat.color.set(col)
-      return mat
-    }),
-  ]
-  m.ads = ['BRAAM   •   RADIO', 'JOZI   ROAST'].map((text, i) =>
-    basic('#fff', {
-      map: tex(768, 360, (c) => {
-        c.fillStyle = i ? '#4b2026' : '#112952'
-        c.fillRect(0, 0, 768, 360)
-        c.fillStyle = i ? '#ffa53d' : '#41e1c1'
-        c.beginPath()
-        c.arc(580, 177, 153, 0, 6.29)
-        c.fill()
-        c.fillStyle = '#191b2c'
-        for (let j = 0; j < 33; j++) c.fillRect(j * 24, 292 - Math.sin(j * 53) * 43, 22, 180)
-        c.fillRect(598, 55, 13, 233)
-        c.fillRect(575, 88, 60, 39)
-        c.fillRect(603, 23, 4, 60)
-        c.fillStyle = '#fff9d8'
-        c.font = '900 96px sans-serif'
-        c.fillText(text, 42, 158, 474)
-        c.fillStyle = i ? '#ffc467' : '#ffbf62'
-        c.font = 'bold 46px sans-serif'
-        c.fillText(i ? 'COFFEE  06 – 18' : '94.6  FM   /   LIVE', 43, 218)
-        for (let j = 0; j < 360; j += 5) {
-          c.fillStyle = '#18233733'
-          c.fillRect(0, j, 768, 1)
-        }
-      }),
-    }),
-  )
-  m.signs = [
-    'KOTA CORNER',
-    'BRAAM BIKES',
-    'SUPERETTE',
-    'CITY PRESS',
-    'JOBURG RADIO',
-    'FRESH FRUIT',
-    'DE KORTE DELI',
-    'VINYL & CO.',
-    'SUNDAY CUTS',
-    'MELLE PHARMACY',
-    'SNEAKER LAB',
-    'JUTA BOOKS',
-    'CORNER CAFÉ',
-    'JOZI OPTICS',
-    'SIMBA TAILORS',
-    'THE RUSK BOX',
-    'ASA FLORIST',
-    'QUINN CYCLES',
-    'RANK TYRES',
-    'THE BREAD HOUSE',
-    'KASI PRINT',
-    'BRAAM GALLERY',
-    'SOWETO BEATS',
-    'NIGHT OWL',
-    'THE SPICE SHOP',
-    'VUKA COFFEE',
-    'MURAL STUDIO',
-    'RANK RECORDS',
-    'SWEET TOOTH',
-    'KEYS & LOCKS',
-    'EGOLI FOTO',
-    'DE BEER ARTS',
-    'SUNDAE',
-    'PEPPER & SALT',
-    'URBAN PAWS',
-    'MY KITCHEN',
-  ].map((s, i) =>
-    label(
-      s,
-      [
-        '#603729',
-        '#164841',
-        '#a73429',
-        '#373e4a',
-        '#ffbc33',
-        '#f7e8cf',
-        '#251b28',
-        '#276282',
-        '#98335d',
-      ][i % 9],
-      i % 9 === 4 || i % 9 === 5 ? '#26283d' : i % 3 ? '#fff6df' : '#ffd585',
-      [
-        'bold 67px sans-serif',
-        'italic 800 74px serif',
-        'bold 77px monospace',
-        '900 70px sans-serif',
-        'bold 78px serif',
-      ][i % 5],
-    ),
-  )
-  for (let i = 0; i < 4; i++) {
-    const map = tex(512, 480, (c) => {
-      c.fillStyle = '#241e23'
-      c.fillRect(0, 0, 512, 480)
-      const accent = ['#df7533', '#ffcb50', '#6eeeda', '#f7668e'][i]
-      for (let j = 0; j < 3; j++) {
-        const y = 173 + j * 97
-        c.fillStyle = '#c8af80'
-        c.fillRect(0, y, 512, 7)
-        for (let k = 0; k < 22; k++) {
-          const x = 3 + k * 23,
-            h = 23 + 33 * Math.sin(81 * k + 23 * j) ** 2
-          c.fillStyle = ['#87624d', '#d3baa2', accent, '#78433c', '#5a8882'][(k * 3 + j) % 5]
-          if (i === 1) {
-            c.beginPath()
-            c.ellipse(x, y - 16, 13, 16, 0, 0, 7)
-            c.fill()
-          } else c.fillRect(x, y - h, 18, h)
-          c.fillStyle = '#fafae67a'
-          c.fillRect(x + 1, y - 21, 14, 6)
-        }
-      }
-      c.fillStyle = '#66879d38'
-      c.fillRect(0, 0, 512, 480)
-      c.fillStyle = '#c8eaff26'
-      c.beginPath()
-      c.moveTo(0, 340)
-      c.lineTo(157, 0)
-      c.lineTo(271, 0)
-      c.lineTo(65, 480)
-      c.lineTo(0, 480)
-      c.fill()
-      c.font = 'bold 54px sans-serif'
-      c.textAlign = 'center'
-      c.fillStyle = accent
-      c.shadowBlur = 18
-      c.shadowColor = accent
-      c.fillText(['OPEN', 'FRESH DAILY', 'ON AIR', 'WELCOME'][i], 256, 86)
-    })
-    m.shops.push(new T.MeshStandardMaterial({ map, roughness: 0.24, metalness: 0.32 }))
-  }
+  shopMaterials()
+  adMaterials()
   m.blinds = ['#346259', '#934532', '#385770'].map((col) =>
     textile(
       tex(512, 128, (c) => {
@@ -724,84 +569,20 @@ function assets() {
   m.chevron = label('❮  ❮  ❮  ❮', '#b03921')
   m.cord = cord()
 }
-function horizon(root) {
-  // Street frontage across the playable perimeter. Keep the sightlines
-  // down all six streets, and leave the full bridge envelope open.
+function horizon(root, lease) {
   const curb = group(root)
-  for (let side of [-1, 1]) {
-    for (let seg of [0, 1]) {
-      for (let j = 0; j < 4; j++) {
-        let w = (X[seg + 1] - X[seg] - 16) / 4
-        let x = X[seg] + 8 + w * (0.5 + j),
-          z = side < 0 ? -111 : 114
-        let h = 6.75 + Math.abs((j * 3 + seg * 5 + side * 7) % 7) * 3.3
-        if (side > 0 && x < -99) continue
-        backdrop(x, z, w - 0.4, h, side === 1 ? Math.PI : 0, j)
-      }
-      for (let j = 0; j < 3; j++) {
-        let w = (Z[seg + 1] - Z[seg] - 16) / 3
-        let x = side < 0 ? -145 : 140,
-          z = Z[seg] + 8 + w * (0.5 + j)
-        backdrop(x, z, w - 0.48, 10.05 + 3.3 * ((j * 2 + 1 + seg) % 5), (-side * Math.PI) / 2, j)
-      }
-    }
-  }
-  function backdrop(x, z, w, h, rot, index) {
-    const b = group(curb, x, 0, z)
-    b.rotation.y = rot
-    const type = Math.abs(Math.round(x * 13 + z * 1.21)) % 6
-    box(b, m.skyline[type], 0, h / 2, 0, w, h, 16)
-    if (type % 2)
-      for (let y = 5.82; y < h - 0.5; y += 3.35)
-        box(b, type === 3 ? m.plaster : m.beam, 0, y, 8.066, w, 0.231, 0.36)
-    else
-      for (let i = -2; i <= 2; i++)
-        box(b, m.plaster, (i * (w - 0.54)) / 4, h / 2 + 1.74, 8.05, 0.41, h - 3.5, 0.4)
-    if (type > 2) box(b, m.beam, -w * 0.23, h + 0.73, 4, 3.9, 1.36, 3.78)
-    box(b, m.tile, 0, h, 0, w + 0.25, 0.32, 16.2)
-    box(b, m.brick, 0, 1.82, 7.93, w, 3.66, 0.24)
-    for (let j = 0; j < 4; j++) {
-      const a = w * ((j + 0.5) / 4 - 0.5)
-      plane(b, m.shops[(type + j) % m.shops.length], a, 1.52, 8.068, w * 0.23, 2.83, 0)
-      plane(
-        b,
-        m.signs[(index * 13 + type * 3 + j) % m.signs.length],
-        a,
-        3.22,
-        8.075,
-        w * 0.23,
-        0.52,
-        0,
-      )
-      if (j % 2)
-        box(b, m.blinds[(index + j) % 3], a, 2.83, 8.81, w * 0.23, 0.11, 1.54).rotation.x = 0.19
-    }
-  }
+  perimeter(curb, lease)
+  // Retaining face beneath the uninterrupted city slab.
+  box(curb, m.kerb, 0, -13.22, 0, 308.98, 26.38, 226.99)
   batch(curb)
-  const ground = box(root, m.distant, 0, -15.7, 128, 790, 0.25, 890)
+  const shoulder = m.road.clone()
+  shoulder.color.set('#908276')
+  shoulder.userData.meters = 8
+  const ground = box(root, shoulder, 0, -26.5, 128, 790, 0.25, 890)
   ground.castShadow = false
 
-  const g = group(root)
-  for (let x = -12; x <= 12; x++)
-    for (let z = -10; z <= 26; z++) {
-      let a = x * 21 + 8,
-        b = z * 21 + 7
-      if (
-        (b > 126 && b < 485 && Math.abs(a + 105) < 234) ||
-        (Math.abs(a) < 163 && Math.abs(b) < 133) ||
-        Math.abs(b) < 17 ||
-        Math.abs(b - 90) < 16 ||
-        Math.abs(b + 87) < 16 ||
-        Math.abs(a) < 16 ||
-        Math.abs(a - 117) < 17 ||
-        Math.abs(a - viaduct(b)) < 26
-      )
-        continue
-      const h = 12 + 16 * (Math.sin(x * 91.24 + z * 18.7) * 0.5 + 0.5)
-      box(g, m.skyline[Math.abs(x + z * 5) % 6], a, h / 2 - 7, b, 20, h + 14, 20)
-      box(g, '#918077', a, h, b, 20.45, 0.42, 20.45)
-    }
-  bake(g, false)
+  // The panoramic skyline already covers the far field. Keep the
+  // playable perimeter shopfronts, with a clear view over the rail yard.
 }
 export function cityArt(scene, game, camera) {
   const city = game.city,
@@ -812,15 +593,21 @@ export function cityArt(scene, game, camera) {
   assets()
   surfaces()
   fixtureMaterials()
-  horizon(scene)
-  animated.push(mandela(scene, game, visible))
+  animated.push(
+    headlights([m.road, m.ivory, m.yellow, m.pavers, m.patch, m.square_cobblestone], game),
+  )
+  const lease = directory()
+  horizon(scene, lease)
+  const dashes = lanes(city)
+  const studs = markers(scene, dashes, visible)
+  animated.push(mandela(scene, game, visible, dashes), () => studs(game.clock))
   const streets = group(root)
-  roads(streets, city)
+  roads(streets, city, dashes)
   batch(streets)
   for (let b of city.blocks) {
     const g = group(root)
     for (let a of city.buildings)
-      if (Math.abs(b.x - a.x) < b.w / 2 && Math.abs(b.z - a.z) < b.d / 2) house(g, a)
+      if (Math.abs(b.x - a.x) < b.w / 2 && Math.abs(b.z - a.z) < b.d / 2) house(g, a, lease)
     if (g.children.length) batch(g, visible)
   }
   for (let sector of [-1, 1]) {
@@ -958,10 +745,9 @@ export function cityArt(scene, game, camera) {
   for (let r of city.lines) animated.push(wash(root, game, r))
   game.taxis.forEach((t, i) => {
     const show = minibus(root, i)
-    animated.push(() => show(t, game.clock < 350 || game.clock > 1100))
+    animated.push((dt) => show(t, game.clock < 350 || game.clock > 1100, dt))
   })
   return (dt) => {
-    m.ads.forEach((a, i) => a.color.setScalar(0.95 + 0.18 * Math.cos(game.time * 2.1 + i)))
     for (let f of animated) f(dt)
   }
 }

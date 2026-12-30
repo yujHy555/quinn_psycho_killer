@@ -12,7 +12,9 @@ const city = [
   'tail-glass',
   'fan',
   'carton',
-  'facade',
+  'frontage',
+  'displays',
+  'retail',
   'stone',
   'cbd',
   'quantum',
@@ -128,11 +130,6 @@ export async function prepareMaterials(id) {
   finish.windows = [patch(25, 655, 266, 538), patch(330, 655, 263, 538)].map(
     (map) => new T.MeshStandardMaterial({ map, roughness: 0.29, metalness: 0.26, color: 0xcdd8e2 }),
   )
-  finish.shop = new T.MeshStandardMaterial({
-    map: patch(629, 630, 622, 620),
-    roughness: 0.42,
-    metalness: 0.17,
-  })
   finish.plaster = new T.MeshLambertMaterial({
     color: '#efe1ce',
     map: repeat(finish.zinc.map, 1, 1),
@@ -144,11 +141,6 @@ export async function prepareMaterials(id) {
     roughness: 0.81,
   })
   finish.tile.userData.meters = 5.2
-  finish.distant = new T.MeshLambertMaterial({
-    map: repeat(finish.facade.map, 1, 1),
-    color: '#c1b2af',
-  })
-  finish.distant.userData.meters = 9.35
   finish.road.map.anisotropy = 8
   finish.quantum = new T.MeshStandardMaterial({
     map: finish.quantum.map,

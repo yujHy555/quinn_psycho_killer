@@ -69,3 +69,31 @@ export class FrameMeter {
     }
   }
 }
+
+// Count delivered frames in half-second windows. Never use capped physics
+// deltas, count the time spent in menus or sort the benchmark's samples.
+export class LiveFPS {
+  constructor(el) {
+    this.el = el
+    this.reset()
+  }
+  reset() {
+    this.start = null
+    this.frames = 0
+    this.el.textContent = '–'
+  }
+  sample(now) {
+    if (this.start === null) {
+      this.start = now
+      return
+    }
+    this.frames++
+    const ms = now - this.start
+    if (ms < 500) return
+    const fps = (1000 * this.frames) / ms
+    const value = fps < 10 ? fps.toFixed(1) : String(Math.round(fps))
+    if (this.el.textContent !== value) this.el.textContent = value
+    this.frames = 0
+    this.start = now
+  }
+}

@@ -3,6 +3,51 @@ import { asset } from './asset.js'
 export class AudioEngine {
   constructor(settings) {
     this.settings = settings
+    this.buffers = new Map()
+  }
+  // Stage decoding during city setup. Audio output is still created by a
+  // gesture. Never start a burst of data-URL fetches on the first driving frame.
+  prepare() {
+    if (!window.OfflineAudioContext || !this.settings.sound) return
+    let decoder
+    try {
+      decoder = new OfflineAudioContext(2, 1, 44100)
+    } catch {
+      return
+    }
+    const names = [
+      'street',
+      'boost',
+      'skid',
+      'motor',
+      'casters',
+      'meow',
+      'paw',
+      'wheels',
+      'cone',
+      'divider',
+      'bin',
+      'water',
+      'dogs',
+    ]
+    const next = () => {
+      const key = names.shift()
+      if (!key || this.ctx) return
+      const task = this.decode(key, decoder)
+      this.buffers.set(key, task)
+      task.catch(() => this.buffers.delete(key))
+      setTimeout(next, 12)
+    }
+    next()
+  }
+  decode(key, ctx) {
+    const ext = key === 'meow' ? '.wav' : '.mp3'
+    return (
+      this.buffers.get(key) ??
+      fetch(asset('/audio/' + key + ext))
+        .then((r) => r.arrayBuffer())
+        .then((b) => ctx.decodeAudioData(b))
+    )
   }
   enable() {
     const Device = window.AudioContext || window.webkitAudioContext
@@ -13,9 +58,7 @@ export class AudioEngine {
       this.bus.connect(c.destination)
       this.ambience = c.createGain()
       this.ambience.connect(this.bus)
-      fetch(asset('/audio/street.mp3'))
-        .then((r) => r.arrayBuffer())
-        .then((b) => c.decodeAudioData(b))
+      this.decode('street', c)
         .then((b) => {
           const s = c.createBufferSource()
           s.buffer = b
@@ -25,11 +68,25 @@ export class AudioEngine {
         })
         .catch(() => {})
       this.layers = {}
-      for (const key of ['water', 'motor', 'dogs', 'boost']) {
-        fetch(asset('/audio/' + key + '.mp3'))
-          .then((r) => r.arrayBuffer())
-          .then((data) => c.decodeAudioData(data))
+      this.samples = {}
+      for (const key of [
+        'water',
+        'motor',
+        'dogs',
+        'boost',
+        'skid',
+        'cone',
+        'bin',
+        'divider',
+        'paw',
+        'wheels',
+      ]) {
+        this.decode(key, c)
           .then((buffer) => {
+            if (['cone', 'bin', 'divider', 'paw', 'wheels'].includes(key)) {
+              this.samples[key] = buffer
+              return
+            }
             if (key === 'dogs') {
               this.dogs = buffer
               this.nextBark = c.currentTime + 6
@@ -48,7 +105,7 @@ export class AudioEngine {
             voice
               .connect(volume)
               .connect(pan)
-              .connect(key === 'boost' ? this.bus : this.ambience)
+              .connect(key === 'boost' || key === 'skid' ? this.bus : this.ambience)
             voice.start()
             this.layers[key] = { voice, volume, pan }
           })
@@ -58,14 +115,10 @@ export class AudioEngine {
       this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate)
       let a = this.noise.getChannelData(0)
       for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1
-      fetch(asset('/audio/casters.wav'))
-        .then((r) => r.arrayBuffer())
-        .then((b) => c.decodeAudioData(b))
+      this.decode('casters', c)
         .then((b) => (this.casters = b))
         .catch(() => {})
-      fetch(asset('/audio/meow.wav'))
-        .then((r) => r.arrayBuffer())
-        .then((b) => c.decodeAudioData(b))
+      this.decode('meow', c)
         .then((b) => (this.cat = b))
         .catch(() => {})
     }
@@ -134,6 +187,13 @@ export class AudioEngine {
       )
       a.voice.playbackRate.setTargetAtTime(rate, t, 0.12)
     }
+    const slip = Math.min(1, Math.abs(p.slip || 0) / 6.6)
+    const skid =
+      p.grounded && p.riding && p.floor?.type === 'asphalt'
+        ? Math.min(1, p.speed / 10) *
+          Math.max(p.drift * (0.42 + 0.58 * slip), p.braking && p.speed > 5 ? 0.58 : 0)
+        : 0
+    set('skid', 0.46 * skid, 0, 0, 0.76 + slip * 0.13 + Math.min(24, p.speed) * 0.012)
     set('boost', this.jet ? 0.52 : 0, 0, 0, 0.92 + p.speed * 0.012)
     const dist = (x, z) => Math.hypot(x - p.x, z - p.z, p.y)
     set('water', 0.83 * Math.max(0, 1 - dist(58.5, 45) / 33) ** 1.5, 58.5 - p.x, 45 - p.z)
@@ -204,6 +264,19 @@ export class AudioEngine {
     )
     amp.gain.setTargetAtTime((0.055 + 0.165 * (p.rattle ?? 1)) * speedRatio, c.currentTime, 0.19)
   }
+  oneShot(name, amp, rate, offset = 0) {
+    const buf = this.samples?.[name]
+    if (!buf) return false
+    const c = this.ctx,
+      voice = c.createBufferSource(),
+      gain = c.createGain()
+    voice.buffer = buf
+    voice.playbackRate.value = rate
+    gain.gain.value = amp
+    voice.connect(gain).connect(this.bus)
+    voice.start(c.currentTime + offset)
+    return true
+  }
   play(key, value) {
     if (!this.ctx || !this.settings.sound) return
     let pitch = 0.87 + Math.random() * 0.26
@@ -221,9 +294,34 @@ export class AudioEngine {
         this.rustle(620, 0.29, 0.42)
         this.tone(240, 36, 0.28, 0.29)
         break
-      case 'drift':
-        this.rustle(1750, 0.18, 0.23, 2)
-        this.tone(814 * pitch, 628, 0.14, 0.044)
+      case 'prop': {
+        const { kind, strength } = value
+        const power = 0.24 + 0.63 * strength
+        if (this.oneShot(kind, power, pitch * (1.05 - 0.13 * strength))) break
+        if (kind === 'box') {
+          this.rustle(523 * pitch, 0.32, 0.43 * power, 0.43)
+          this.rustle(2680, 0.15, 0.17 * power, 0.68)
+          this.tone(114 * pitch, 43, 0.19, 0.14 * power)
+        } else if (kind === 'tyre') {
+          this.tone(116 * pitch, 49, 0.26, 0.31 * power)
+          this.rustle(374, 0.21, 0.4 * power, 0.53)
+          this.rustle(1700, 0.092, 0.15 * power)
+        } else this.rustle(kind === 'cone' ? 1220 : 411, 0.23, 0.35 * power, 0.62)
+        break
+      }
+      case 'taxiLand': {
+        const { riding, impact } = value
+        const volume = 0.29 + 0.52 * impact
+        this.oneShot(riding ? 'wheels' : 'paw', volume, 0.96 * pitch)
+        this.tone(riding ? 157 : 202, 82, 0.29, (riding ? 0.14 : 0.063) * volume)
+        if (riding) this.oneShot('paw', volume * 0.35, 1.23, 0.055)
+        break
+      }
+      case 'taxiStep':
+        this.oneShot('paw', 0.115, 1.32 * pitch)
+        break
+      case 'taxiRoll':
+        this.oneShot('wheels', 0.077 + 0.045 * value, 1.47 * pitch)
         break
       case 'boost':
         this.rustle(510, 0.22, 0.075, 0.45)
