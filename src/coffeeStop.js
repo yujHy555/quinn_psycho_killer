@@ -1,3 +1,4 @@
+import { CubicBezierCurve, Vector2 } from 'three'
 // The serving window sits on the north side of the eastbound pull-through.
 export const ra = { front: -100.45, halfWidth: 8.25, lane: -98.56 }
 export function coffeeStop(game, dt) {
@@ -21,4 +22,25 @@ export function coffeeCue(p) {
   if (p.served || p.z > -95 || Math.abs(p.x) > 12) return ''
   if (p.order) return 'Ra Coffee   ·   Brewing…'
   return 'Ra Coffee   ·   Slow down at the window for nitro'
+}
+
+// A single continuous ribbon per edge. Its tangent at the far end matches
+// the Jorissen shoulder, with a clear throat on both sides of the island.
+export function coffeeEdges(side) {
+  const point = (x, z) => new Vector2(side * x, z)
+  const start = ra.lane - 1.3,
+    inside = ra.lane + 1.3
+  const inner = new CubicBezierCurve(
+    point(8.4, inside),
+    point(10.93, inside),
+    point(11.48, -94.52),
+    point(11.68, -93.06),
+  )
+  const outer = new CubicBezierCurve(
+    point(8.4, start),
+    point(14.72, start),
+    point(13.66, -92.51),
+    point(18.4, -92.51),
+  )
+  return [outer, inner].map((curve) => [point(0, curve.v0.y), ...curve.getPoints(32)])
 }

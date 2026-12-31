@@ -1,3 +1,4 @@
+import { footways } from './footways.js'
 import { ra } from './coffeeStop.js'
 import { hillY, slope, yaleLift } from './hill.js'
 // Local metres. De Korte & De Beer is (0,0). See docs/streets.json for
@@ -36,7 +37,7 @@ export function street(x, z) {
   if (z <= -528) return 'Empire Rd'
   if (z < -100)
     return z < -236 && z > -315 ? (x > -112 ? 'Summit Park' : 'Wits University') : 'Yale Rd'
-  if (z > 102) return z >= 236 ? 'Nelson Mandela Bridge' : 'Bertha St'
+  if (z > 103) return z >= 236 ? 'Nelson Mandela Bridge' : 'Bertha St'
   let best = Infinity,
     name
   for (let i = 0; i < 3; i++) {
@@ -137,6 +138,11 @@ export function district() {
   }
   const prop = (...args) => {
     let o = solid(...args)
+    if (o.kind === 'benchSeat') {
+      o.d = 0.58
+      o.top = o.base + 0.5115
+      solid('backrest', o.x, o.z - 0.247 * o.sign, 2.16, 0.088, o.top, o.base + 0.969, 'wood')
+    }
     props.push(o)
     return o
   }
@@ -339,6 +345,7 @@ export function district() {
       prop('lamp', west + 1.35, block.z, 0.28, 0.28, 0.15, 7, 'metal', { radius: 0.14, sign: -1 })
       prop('lamp', east - 1.35, block.z, 0.28, 0.28, 0.15, 7, 'metal', { radius: 0.14, sign: 1 })
     }
+  footways(solid, prop)
   for (let i = 0; i < 3; i++)
     for (let j = 0; j < 3; j++) {
       const x = X[i],
@@ -351,25 +358,17 @@ export function district() {
           const lift = border ? 0.91 : 0.48
           const onCycleWalk = i === 0 && s < 0 && Math.abs(z + t * 8.14) < 83
           const postX = x + s * (onCycleWalk ? 9.78 : 8.14)
-          solid(
-            'signpost',
-            postX,
-            z + t * 8.14,
-            0.13,
-            0.13,
-            border ? 0 : 0.15,
-            (border ? 0 : 0.15) + 3.54 + lift,
-            'metal',
-            { radius: 0.066 },
-          )
+          solid('signpost', postX, z + t * 8.14, 0.13, 0.13, 0.15, 0.15 + 3.54 + lift, 'metal', {
+            radius: 0.066,
+          })
           solid(
             'blade',
             postX + s * 1.02,
             z + t * 8.14,
             1.88,
             0.062,
-            (border ? 0 : 0.15) + lift + 2.57,
-            (border ? 0 : 0.15) + lift + 3.0,
+            0.15 + lift + 2.57,
+            0.15 + lift + 3.0,
             'metal',
           )
           solid(
@@ -378,19 +377,19 @@ export function district() {
             z + t * 9.16,
             0.062,
             1.88,
-            (border ? 0 : 0.15) + lift + 3.055,
-            (border ? 0 : 0.15) + lift + 3.475,
+            0.15 + lift + 3.055,
+            0.15 + lift + 3.475,
             'metal',
           )
           robots.push(
             prop(
               'robot',
-              x + s * 6.85,
+              x + s * (onCycleWalk ? 6.32 : 6.85),
               z + t * 6.85,
               0.27,
               0.27,
-              border ? 0 : 0.15,
-              3.56,
+              0.15,
+              3.79,
               'metal',
               { s, t, i, j, lift, postX, radius: 0.145 },
             ),
@@ -408,7 +407,7 @@ export function district() {
           z + s * 6.59,
           0.28,
           0.28,
-          (i === 0 && s < 0) || (i === 2 && s > 0) ? 0 : 0.15,
+          0.15,
           7,
           'metal',
           { radius: 0.14, sign: s, across: true },
@@ -467,7 +466,7 @@ export function district() {
   ramp(47, 92, -1, 0, 7, 2.25)
   ramp(-124, 63, 0, 1, 7, 2)
   for (let z = 128; z < 462; z += 17) fish(viaduct(z) + 2, z, deckY(z) + 0.85)
-  parked(-116.26, 110, 0, Math.PI)
+  parked(-116.26, 110, 0.01, Math.PI)
   // Low detour barriers at the limits of the playable roads.
   const gate = (x, z, ew, length = 14) =>
     prop('barrier', x, z, ew ? 0.72 : length, ew ? length : 0.72, deckY(z), deckY(z) + 1.12)

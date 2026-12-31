@@ -1,3 +1,4 @@
+import { streetscape } from './streetscape.js'
 import { bertha } from './bertha.js'
 import { melleOffice } from './melle.js'
 import { isGallery } from './gallery.js'
@@ -395,6 +396,8 @@ function ramp(root, r, i) {
 }
 function roads(g, city, dashes) {
   for (let b of city.blocks) paving(g, b)
+  for (let r of city.solids) if (r.kind==='footway') paving(g,r)
+  streetscape(g,city)
   for (const mark of dashes)
     if (!mark.bridge) stripe(g, mark.ew, mark.lane, 0, mark.station, 0.12, 2.27, m.ivory)
   for (let ew of [0, 1])
@@ -404,7 +407,11 @@ function roads(g, city, dashes) {
         let lo = limits[j] + 9,
           hi = limits[j + 1] - 9
         for (let s of [-1, 1]) {
-          stripe(g, ew, a, s * 5.51, (lo + hi) / 2, 0.115, hi - lo, m.yellow)
+          // The two swept entry curves take over the north road edge at the café.
+          const cafe=ew && a===Z[0] && s===1
+          const start=cafe && j===1 ? 18.4: lo
+          const end=cafe && j===0 ? -18.4 : hi
+          stripe(g,ew,a,s*5.51,(start+end)/2,.115,end-start,m.yellow)
           for (let k = -5; k <= 5; k++)
             stripe(g, ew, a, k * 0.94, s === 1 ? hi + 1.59 : lo - 1.59, 0.493, 2.5, m.ivory)
         }
@@ -732,7 +739,7 @@ export async function cityArt(scene, game, camera, progress) {
         .nearby(a.x, a.z)
         .some(
           (b) =>
-            b.kind === 'walk' && Math.abs(a.x - b.x) < b.w / 2 && Math.abs(a.z - b.z) < b.d / 2,
+            ['walk','footway','cycleWalk'].includes(b.kind) && Math.abs(a.x - b.x) < b.w / 2 && Math.abs(a.z - b.z) < b.d / 2,
         )
         ? 0.15
         : asphalt(a.x, a.z)

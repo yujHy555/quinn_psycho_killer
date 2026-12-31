@@ -1,7 +1,8 @@
+import { timeLeft, trickName } from './tricks.js'
 import './style.css'
 import { leapWindow, launchSpeed } from './leap.js'
 import { coffeeCue, ra } from './coffeeStop.js'
-import { hillX, pipe, bounds, atMouth } from './hill.js'
+import { hillX, pipe, bounds, atMouth, yaleStop } from './hill.js'
 import { FrameMeter, LiveFPS } from './meter.js'
 import { asset } from './asset.js'
 import { parts, extras, equip, cost } from './workshop.js'
@@ -684,13 +685,17 @@ function skateCue(p, mode) {
   if (p.exiting) return 'Riding out'
   if (p.exitSide) return 'Exit queued  ·  ' + leave + ' to cancel'
   if (p.flight) {
-    if (p.flipStart !== null) return 'Air flip'
-    if (p.leapDuration) return leapCue(p, mode)
-    const remaining = p.duration - p.flight
-    if (remaining >= leapWindow)
-      return trick + '  Flip    /    ' + (pad ? 'X' : touch ? 'Leap' : 'F') + '  Cat Leap'
-    return remaining > 0.34 ? trick + '  ·  Flip' : ''
+    const left = timeLeft(p)
+    const leapKey = pad ? 'X' : touch ? 'Leap' : 'F'
+    if (p.line.length) {
+      const label = trickName(p)
+      if (left >= leapWindow) return label + '   ·   + ' + trick + ' / ' + leapKey
+      return left > 0.34 ? label + '   ·   + ' + trick : label
+    }
+    if (left >= leapWindow) return trick + '  Flip    /    ' + leapKey + '  Cat Leap'
+    return left > 0.34 ? trick + '  ·  Flip' : ''
   }
+  if (p.landedFlip > 0 && p.landedLine) return p.started + '×  ' + p.landedLine + ' landed!'
   if (p.landedFlip > 0) return 'Flip landed!'
   if (p.landedLeap > 0) return leapCue(p, mode)
   if (p.kick) return 'Carve turn'
@@ -699,6 +704,7 @@ function skateCue(p, mode) {
       ? 'Steer with the stick  ·  Push up to pump'
       : 'Carve with ' + (pad ? 'the left stick' : '← → or A D')
   if (p.braking) return 'Low turn'
+  if (p.bestCombo < 2 && p.entryTime < 7) return 'Tap ' + trick + ' twice for a double flip'
   return ''
 }
 function update() {
@@ -723,7 +729,12 @@ function update() {
           : p.z > 103 && p.z < 236.5
             ? 'Bertha Descent'
             : 'Street Cruise'
-  $('#counter').innerHTML = icon('fish') + ' ' + game.profile.fish + '　' + street(p.x, p.z)
+  $('#counter').innerHTML =
+    icon('fish') +
+    ' ' +
+    game.profile.fish +
+    '　' +
+    (p.skating && p.bestCombo > 1 ? 'Best combo ×' + p.bestCombo : street(p.x, p.z))
   $('#speed').style.setProperty('--velocity', Math.min(100, p.speed * 3.6) + '%')
   $('#speed').innerHTML =
     '<strong>' +
@@ -772,11 +783,16 @@ function update() {
   $('#context').textContent =
     (!p.skating && leapCue(p, input.mode)) ||
     coffeeCue(p) ||
+    (p.riding &&
+      p.vz < -3 &&
+      p.z > yaleStop.z &&
+      p.z < yaleStop.z + 22 &&
+      'Stop ahead  ·  Empire Rd') ||
     (p.skating
       ? skateCue(p, input.mode)
       : atMouth(p) && !(p.exitLock > 0) && (p.x - pipe.x) * p.vx <= 0
         ? 'Drive onto the flat to skate'
-        : p.y < 0.6 && p.x > -95 && p.x < -84 && p.z < -0.2
+        : p.y < 0.6 && p.x > -95 && p.x < -84 && p.z > -6 && p.z < -0.2
           ? 'Roof stairs on the left  ·  Walk or drive up'
           : p.floor?.kind === 'stairs'
             ? 'Follow the steps, then turn left'

@@ -1,6 +1,11 @@
 import { pawSample } from './paws.js'
 import { asset } from './asset.js'
-// Per-contact synthesis keeps every paw strike short and slightly different.
+// A small extra rumble when the cart loads up under acceleration or braking.
+export function roadGain(p) {
+  const rattle = p.rattle ?? 1
+  if (p.floor?.type !== 'asphalt') return 0.055 + 0.165 * rattle
+  return 0.075 + 0.191 * rattle + 0.012 * Math.min(1, Math.abs(p.axleForce || 0) / 22)
+}
 export class AudioEngine {
   constructor(settings) {
     this.settings = settings
@@ -289,7 +294,10 @@ export class AudioEngine {
       c.currentTime,
       0.07,
     )
-    amp.gain.setTargetAtTime((0.055 + 0.165 * (p.rattle ?? 1)) * speedRatio, c.currentTime, 0.19)
+    // Keep the rolling bed present even on smooth tarmac. The sample
+    // itself responds to load, while the joints still follow wheel travel.
+    const gain = roadGain(p)
+    amp.gain.setTargetAtTime(gain * speedRatio, c.currentTime, 0.108)
   }
   oneShot(name, amp, rate, offset = 0) {
     const buf = this.samples?.[name]
@@ -386,6 +394,10 @@ export class AudioEngine {
       case 'flip':
         this.rustle(650, 0.46, 0.275, 0.85)
         this.rustle(2420, 0.38, 0.11, 1.1)
+        break
+      case 'combo':
+        this.tone(475, 845 + value * 83, 0.16, 0.045, 0.055)
+        this.rustle(2800, 0.21, 0.064, 0.87)
         break
       case 'reentry':
         this.oneShot('wheels', 0.29, 1.25)

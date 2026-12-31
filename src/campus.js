@@ -12,6 +12,8 @@ import {
   guidePosts,
   ridgeGrid,
   ridgeVertex,
+  lots,
+  yaleStop,
 } from './hill.js'
 
 const navy = '#11314a',
@@ -59,46 +61,63 @@ function ribbon(g, mat, a, b, width, offset, y, thickness) {
   geo.computeVertexNormals()
   mesh(g, geo, mat, 0, 0, 0)
 }
-function estate(g, a, b, s, n) {
-  const x = s * 9.66
-  const color = ['#cda88c', '#d7c7a8', '#aca8a0', '#cacac4'][n % 4]
-  const mid = (a + b) / 2
-  ribbon(g, color, a, mid - 2.45, 0.29, x, 2.29, 2.46)
-  ribbon(g, color, mid + 2.45, b, 0.29, x, 2.29, 2.46)
-  ribbon(g, graphite, mid - 2.45, mid + 2.45, 0.125, x, 2.01, 1.9)
-  for (let k = 0; k < 9; k++)
+function estate(g, { a, b, mid, id, closeEnd }, s) {
+  const x = s * 9.66,
+    n = id * 2 + (s === 1 ? 1 : 0)
+  const color = ['#cda88c', '#ddd1b6', '#aca8a0', '#d2b099', '#a6a09a'][n % 5]
+  for (const [start, end] of [
+    [a, mid - 2.45],
+    [mid + 2.45, b],
+  ]) {
+    ribbon(g, color, start, end, 0.29, x, 2.29, 2.46)
+    ribbon(g, '#817468', start, end, 0.36, x, 2.34, 0.063)
+  }
+  // Driveway, sliding gate and rail follow the local street gradient.
+  ribbon(g, m.kerb, mid - 2.24, mid + 2.24, 2.27, s * 8.335, 0.119, 0.036)
+  ribbon(g, m.pavers, mid - 2.24, mid + 2.24, 6.76, s * 12.85, 0.09, 0.17)
+  ribbon(g, m.aluminium, mid - 2.31, mid + 2.31, 0.23, x, 0.146, 0.07)
+  ribbon(g, graphite, mid - 2.45, mid + 2.45, 0.125, x, 2.042, 1.91)
+  for (let k = 0; k < 9; k++) {
     ribbon(
       g,
-      n % 2 ? '#55565a' : '#785138',
-      mid - 2.42,
-      mid + 2.42,
+      ['#574038', '#54565a', '#936142', '#373f46', '#644634'][n % 5],
+      mid - 2.35,
+      mid + 2.35,
       0.046,
-      x - s * 0.093,
-      0.315 + k * 0.205,
-      0.159,
+      x - s * 0.08,
+      0.339 + k * 0.205,
+      0.162,
     )
-  for (let z of [a, mid - 2.51, mid + 2.51]) {
-    const pos = hillX(z) + x,
-      h = hillY(z)
-    box(g, m.plaster, pos, h + 1.13, z, 0.46, 2.68, 0.51)
-    box(g, '#665854', pos, h + 2.485, z, 0.56, 0.09, 0.61)
-    if (z > mid) {
-      const face = group(g, pos - s * 0.249, h + 1.49, z)
+  }
+  for (const z of [a, mid - 2.51, mid + 2.51, ...(closeEnd ? [b] : [])]) {
+    const post = group(g, hillX(z) + x, hillY(z), z)
+    // The wall is a shear along Z. Apply the same shear to the pier so
+    // the face and its intercom stay clear of the wall around hairpins.
+    post.updateMatrix()
+    post.matrix.elements[8] = (hillX(z + 0.1) - hillX(z - 0.1)) * 5
+    post.matrixAutoUpdate = false
+    box(post, m.plaster, 0, 1.13, 0, 0.46, 2.68, 0.51)
+    box(post, '#665854', 0, 2.485, 0, 0.56, 0.09, 0.61)
+    box(post, graphite, 0, 2.64, 0, 0.048, 0.28, 0.048)
+    if (z === mid + 2.51) {
+      const face = group(post, -s * 0.257, 1.49, 0)
       face.rotation.y = (-s * Math.PI) / 2
       box(face, graphite, 0, 0, 0, 0.19, 0.36, 0.056)
       box(face, '#69f0b8', 0, 0.104, 0.034, 0.12, 0.055, 0.01)
       for (let j = 0; j < 3; j++)
         for (let k = 0; k < 3; k++)
           box(face, '#d2d3ce', (k - 1) * 0.048, -0.066 + j * 0.042, 0.035, 0.027, 0.024, 0.012)
-      box(face, m.lamp, 0, 0.64, 0, 0.2, 0.17, 0.18)
-      box(g, graphite, hillX(z - 0.56) + x, hillY(z - 0.56) + 0.29, z - 0.56, 0.39, 0.41, 0.59)
+      box(face, graphite, 0, 0.59, 0.049, 0.23, 0.25, 0.19)
+      box(face, m.lamp, 0, 0.59, 0.154, 0.184, 0.15, 0.026)
+      box(post, graphite, s * 0.286, 0.307, -0.53, 0.38, 0.43, 0.54)
     }
   }
-  for (let z of [mid - 2.45, mid + 2.45])
-    box(g, graphite, hillX(z) + x, hillY(z) + 2.49, z, 0.06, 0.62, 0.06)
   for (let j = 0; j < 2; j++) ribbon(g, graphite, a, b, 0.019, x, 2.56 + j * 0.148, 0.018)
-  // Empty fenced parcels behind the sliding gates.
-  box(g, color, hillX(a) + s * 23, hillY(a) + 0.6, a, 26.5, 2.66, 0.17)
+  // No shared faces between adjacent plots. Close the rear and end
+  // returns, leaving the lots empty behind their gates.
+  ribbon(g, color, a, b, 0.2, s * 36, 1.83, 2.1)
+  for (const z of closeEnd ? [a, b] : [a])
+    box(g, color, hillX(z) + s * 22.84, hillY(z) + 0.835, z, 26.3, 2.06, 0.18)
 }
 function faculty(g) {
   const b = group(g, -156, summit, -275)
@@ -453,11 +472,129 @@ function vert(root) {
     if (sign < 0) mark.rotateZ(Math.PI)
   }
 }
+function empireJunction(g) {
+  const { x, z, lane, ground } = yaleStop
+  const post = group(g, x, ground, z)
+  cyl(post, m.pole, 0, 1.18, 0, 0.05, 2.39)
+  cyl(post, m.iron, 0, 0.13, 0, 0.096, 0.26, 0.078)
+  for (let i = 0; i < 3; i++) cyl(post, i % 2 ? m.ivory : m.iron, 0, 0.4 + i * 0.23, 0, 0.054, 0.23)
+  const octagon = new T.CylinderGeometry(0.59, 0.59, 0.062, 8, 1, Math.PI / 8).rotateX(Math.PI / 2)
+  mesh(post, octagon, m.aluminium, 0, 2.395, 0.075)
+  const map = tex(384, 384, (c) => {
+    c.translate(192, 192)
+    for (const [r, fill] of [
+      [188, '#fffdf1'],
+      [176, '#d91422'],
+    ]) {
+      c.beginPath()
+      for (let i = 0; i < 8; i++) {
+        const angle = ((i + 0.5) * Math.PI) / 4
+        c.lineTo(Math.cos(angle) * r, Math.sin(angle) * r)
+      }
+      c.closePath()
+      c.fillStyle = fill
+      c.fill()
+    }
+    c.fillStyle = '#fffdf3'
+    c.textAlign = 'center'
+    c.font = '900 128px sans-serif'
+    c.fillText('STOP', 0, 46, 288)
+    for (const y of [-115, 115]) {
+      c.fillStyle = '#8e8885'
+      c.beginPath()
+      c.arc(0, y, 4.5, 0, 7)
+      c.fill()
+      c.fillStyle = '#f5f3e8'
+      c.fillRect(-2, y - 2, 4, 1.8)
+    }
+  })
+  const face = new T.MeshStandardMaterial({
+    map,
+    alphaTest: 0.5,
+    emissiveMap: map,
+    emissive: 0x878787,
+    roughness: 0.4,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+  })
+  face.userData.unshadowed = true
+  plane(post, face, 0, 2.395, 0.111, 1.19, 1.19, 0)
+  // Left-hand traffic. Leave the opposite lane and Empire through lanes clear.
+  box(g, m.ivory, lane, -19.986, z, 6.26, 0.018, 0.364)
+  const stencil = tex(640, 256, (c, w, h) => {
+    c.fillStyle = '#fffbee'
+    c.font = '900 260px sans-serif'
+    c.textAlign = 'center'
+    c.fillText('STOP', w / 2, 225, w - 12)
+    for (let i = 0; i < 2900; i++) c.clearRect((i * 313.711) % w, (i * 121.9051) % h, 2, 1.8)
+  })
+  plane(
+    g,
+    new T.MeshStandardMaterial({ map: stencil, alphaTest: 0.43, roughness: 0.83 }),
+    lane,
+    -19.975,
+    z + 2.35,
+    4.36,
+    2.82,
+  )
+  box(g, m.pavers, -98, -19.976, -543.06, 149.8, 0.216, 1.706)
+  box(g, m.kerb, -98, -19.974, -542.163, 149.8, 0.22, 0.096)
+  box(g, m.yellow, -98, -19.985, -541.72, 149.65, 0.015, 0.13)
+  for (const side of [-1, 1]) {
+    box(g, m.yellow, -98 + side * 41.3, -19.985, -528.56, 66.6, 0.015, 0.13)
+    // A low return, flush with the pavement at Yale, keeps traffic on Empire.
+    // Continue the roadway into the distance beyond the playable turnarounds.
+    const x = -98 + side * 75
+    const beyond = x + side * 61
+    box(g, m.road, beyond, -20.17, empire, 122, 0.34, 16)
+    box(g, m.pavers, beyond, -19.976, -543.06, 122, 0.216, 1.88)
+    for (const dz of [-5.72, 7.44]) box(g, m.yellow, beyond, -19.985, empire + dz, 122, 0.015, 0.13)
+    for (let j = 0; j < 20; j++)
+      box(g, m.ivory, x + side * (3 + j * 6), -19.991, empire, 2.65, 0.015, 0.14)
+    box(g, navy, x, -19.5, empire, 0.28, 1, 16)
+    box(g, m.kerb, -98 + side * 42.25, -19.56, -528, 65.5, 0.91, 0.23)
+    for (let j = -4; j <= 4; j++) {
+      const stripe = box(
+        g,
+        j % 2 ? m.ivory : '#bd3729',
+        x - side * 0.16,
+        -19.53,
+        empire + j * 1.36,
+        0.045,
+        0.62,
+        1.24,
+      )
+      stripe.rotation.x = side * 0.15
+    }
+  }
+}
+
 export function campusArt(scene, game) {
   const root = group(scene),
     grass = m.lawn.clone()
   grass.userData.meters = 3.6
   const sections = []
+  const start = group(root)
+  for (const s of [-1, 1]) {
+    ribbon(start, m.yellow, -113.5, -100, 0.13, s * 6.65, 0.031, 0.006)
+    ribbon(start, m.pavers, -113.5, -100.01, 2.5, s * 8.25, 0.104, 0.2)
+  }
+  // Align the last plot with the back of the Jorissen shops. A tree
+  // garden closes the exposed asphalt edge west of the hill entrance.
+  box(start, m.pavers, -112.08, 0.008, -111.1, 0.84, 0.192, 21.8)
+  box(start, m.pavers, -142.54, -0.034, -106.95, 22.06, 0.266, 13.09)
+  box(start, grass, -149.3, -0.023, -104.56, 31.94, 0.394, 34.61)
+  for (const [x, z, w, d] of [
+    [-133.3, -104.5, 0.23, 34.82],
+    [-149.25, -87.22, 31.91, 0.18],
+  ]) {
+    box(start, m.plaster, x, 0.305, z, w, 0.62, d)
+    box(start, graphite, x, 0.635, z, w + 0.05, 0.06, d + 0.05)
+  }
+  bake(start)
+  sections.push({ g: start, a: -113.5, b: -100 })
+
   for (const [a, b] of [
     [-528, -420],
     [-420, -315],
@@ -473,9 +610,8 @@ export function campusArt(scene, game) {
         ribbon(g, m.pavers, a, b, 2.52, s * 8.26, 0.104, 0.23)
         ribbon(g, m.kerb, a, b, 0.16, s * 7.05, 0.114, 0.23)
         ribbon(g, grass, a, b, 96, s * 57.53, -0.045, 1)
-        let n = 0
-        for (let j = a; j + 19 <= b - 0.2; j += 19) estate(g, j, j + 19, s, n++ + (s === 1 ? 1 : 0))
-        ribbon(g, '#b29a83', a + 19 * n, b, 0.29, s * 9.66, 2.29, 2.5)
+        for (const lot of lots) if (lot.a >= a && lot.b <= b) estate(g, lot, s)
+        if (a === -528) ribbon(g, m.kerb, a, -523.5, 0.29, s * 9.66, 0.42, 0.62)
       }
     }
     for (let z = a + 3; z < b - 2; z += 6)
@@ -545,12 +681,10 @@ export function campusArt(scene, game) {
   ridge.computeVertexNormals()
   mesh(end, ridge, grass, grid.x, 0, grid.z)
   box(end, m.road, -98, -20.17, empire, 150, 0.34, 16)
-  for (let x = -170; x < -26; x += 6) box(end, m.ivory, x, -19.991, empire, 2.65, 0.015, 0.14)
+  for (let x = -170; x < -26; x += 6)
+    if (Math.abs(x + 98) > 9) box(end, m.ivory, x, -19.991, empire, 2.65, 0.015, 0.14)
   box(end, m.kerb, -98, -19.54, -544, 150, 1, 0.29)
-  for (let s of [-1, 1]) {
-    box(end, navy, -98 + s * 75, -19.5, empire, 0.28, 1, 16)
-    box(end, m.kerb, -98 + s * 42.25, -19.56, -528, 65.5, 0.91, 0.23)
-  }
+  empireJunction(end)
   guide(end, 'empire')
   bake(end)
   return () => {

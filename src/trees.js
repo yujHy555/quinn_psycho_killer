@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { hillX, hillY, summitGardens, ridgeY } from './hill.js'
+import { residentialTrees, summitGardens, ridgeY } from './hill.js'
 import { square, elevation, viaduct, deckY, grade } from './layout.js'
 import { V, group, mesh, bake, tex, box } from './art.js'
 import { finish as m } from './materials.js'
@@ -187,24 +187,7 @@ export function trees(scene, game, shrubs, camera) {
         scale: 0.93 + 0.38 * Math.sin(1.18 * i + side) ** 2,
       })
     }
-  // Shade the gardens behind the walls, clear of the gate tracks.
-  for (const s of [-1, 1])
-    for (const [a, b] of [
-      [-528, -315],
-      [-236, -133],
-    ]) {
-      for (let i = 0; a + 6 + i * 11 < b; i++) {
-        const z = a + 6 + i * 11 + 2 * Math.sin(3.29 * i + s)
-        verges.push({
-          kind: 'trunk',
-          x: hillX(z) + s * (13.8 + 4 * Math.sin(i * 2.21) ** 2),
-          z,
-          base: hillY(z) - 0.12,
-          bloom: (i + s + 3) % 4 < 2,
-          scale: 1.11 + 0.52 * Math.cos(i + s) ** 2,
-        })
-      }
-    }
+  verges.push(...residentialTrees())
   // Stagger trees on the ridge rather than burying freestanding crowns.
   const ridgeRandom = randStream(3493)
   for (let row = 0; row < 3; row++) {

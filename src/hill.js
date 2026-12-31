@@ -1,5 +1,6 @@
-import { advanceLeap, clearLeap, finishLeap, startLeap } from './leap.js'
-import { clamp, STEP, TAU, damp, angle, mix } from './sim.js'
+import { clearLeap } from './leap.js'
+import { resetAir, trickInput, playAir, scoreAir } from './tricks.js'
+import { clamp, STEP, damp, angle, mix } from './sim.js'
 
 // Chainage is measured north from the city. The rendered road, wheel samples,
 // road edge contacts, and both maps share this centreline and vertical curve.
@@ -25,6 +26,7 @@ export const slope = (z) => (hillY(z + 0.05) - hillY(z - 0.05)) * 10
 export const campus = (z) => z <= -236 && z >= -315
 // Match the top of the Yale ribbons at the kerb and on both pavements.
 export function yaleLift(x, z) {
+  if (z <= -542.12) return 0.132
   if (z > -113.5 || z <= -528 || campus(z)) return 0
   const d = Math.abs(x - hillX(z))
   if (d < 6.97 || d > 9.52) return 0
@@ -66,7 +68,7 @@ export const guideSigns = {
     h: 1.84,
     clearance: 2.04,
   },
-  empire: { x: -98, z: -543, ground: -20, yaw: 0, span: 3, w: 8.2, h: 1.94, clearance: 2.17 },
+  empire: { x: -98, z: -543, ground: -19.868, yaw: 0, span: 3, w: 8.2, h: 1.94, clearance: 2.17 },
 }
 export function guidePosts({ x, z, yaw, span }) {
   return [-span, span].map((local) => ({
@@ -103,6 +105,70 @@ export function ridgeY(x, z) {
     : ridgeVertex(x0 + dx, z0 + dz) * (u + v - 1) + (1 - v) * right + (1 - u) * left
 }
 
+// Keep both corners open for sightlines on the downhill approach.
+// The terrain, garden planting and gate renderer all use these boundaries.
+export const yaleStop = { x: -105.96, z: -526.52, lane: -101.5, ground: -19.896 }
+export const lots = []
+for (const [from, to, count] of [
+  [-523.5, -420, 5],
+  [-420, -315.24, 5],
+  [-235.76, -122, 6],
+]) {
+  for (let i = 0; i < count; i++) {
+    const a = from + ((to - from) * i) / count,
+      b = from + ((to - from) * (i + 1)) / count
+    lots.push({
+      a,
+      b,
+      mid: (a + b) * 0.5,
+      id: lots.length,
+      closeEnd: i === count - 1 && to !== -420,
+    })
+  }
+}
+
+export function residentialTrees() {
+  const trees = []
+  for (const { a, b, mid, id } of lots)
+    for (const side of [-1, 1]) {
+      const n = id * 3.67 + side * 1.27
+      for (const [f, d] of [
+        [a + 4.6, 15 + 2 * Math.cos(n)],
+        [b - 4.65, 18 + 2.4 * Math.sin(n)],
+        [mid + Math.sin(n) * 2.1, 29 + 2.8 * Math.cos(n)],
+      ]) {
+        trees.push({
+          kind: 'trunk',
+          x: hillX(f) + side * d,
+          z: f,
+          base: hillY(f) - 0.045,
+          bloom: Math.sin(f * 2.67 + side) > 0.43,
+          scale: 1.03 + 0.47 * Math.cos(n + f) ** 2,
+        })
+      }
+    }
+  // The grove on the west side of the Yale entrance is surrounded by paving.
+  for (const [x, z] of [
+    [-137, -115],
+    [-148, -114],
+    [-158, -109],
+    [-139, -104],
+    [-150, -103],
+    [-155, -94],
+    [-145, -91],
+  ]) {
+    trees.push({
+      kind: 'trunk',
+      x,
+      z,
+      base: 0.174,
+      bloom: z % 3 === 0,
+      scale: 1.06 + 0.31 * Math.cos(x) ** 2,
+    })
+  }
+  return trees
+}
+
 // Both side walls can be seen from a few metres away, especially when
 // riding straight out of the halfpipe. Leave a gap between the two rows
 // and root each trunk in the grass beyond the playable area.
@@ -128,20 +194,6 @@ export function summitGardens() {
       }
     }
   }
-  // The back gardens beyond Wits and the final bend overlook the ridge.
-  for (const side of [-1, 1]) {
-    for (let j = 0; j < 18; j++) {
-      const z = -322 - j * 11.4 - next() * 1.6
-      trees.push({
-        kind: 'trunk',
-        x: hillX(z) + side * (28 + next() * 15),
-        z,
-        base: hillY(z) - 0.045,
-        scale: 1.06 + 0.68 * next(),
-        bloom: next() < 0.18,
-      })
-    }
-  }
   return trees
 }
 
@@ -161,6 +213,38 @@ export function university(city) {
       { radius: 0.112 },
     )
   }
+  for (const s of [-1, 1]) {
+    city.solid('walk', -122 + s * 8.25, -106.755, 2.5, 13.49, -0.096, 0.104, 'tile')
+  }
+  for (const { a, id } of lots) {
+    const s = id % 2 ? -1 : 1,
+      z = a + 1.25
+    city.solid(
+      'yaleLamp',
+      hillX(z) + s * 7.68,
+      z,
+      0.26,
+      0.26,
+      hillY(z) + 0.104,
+      hillY(z) + 5.41,
+      'metal',
+      { radius: 0.13, side: s },
+    )
+  }
+  const { x, z, ground } = yaleStop
+  city.solid('stopPost', x, z, 0.16, 0.16, ground, ground + 2.17, 'metal', { radius: 0.08 })
+  city.solid('stopBlade', x, z + 0.073, 1.07, 0.09, ground + 1.85, ground + 2.92, 'metal')
+  const e = guideSigns.empire
+  city.solid(
+    'signBlade',
+    e.x,
+    e.z,
+    e.w,
+    0.19,
+    e.ground + e.clearance,
+    e.ground + e.clearance + e.h,
+    'metal',
+  )
   for (const sign of Object.values(guideSigns)) {
     for (const { x, z } of guidePosts(sign)) {
       city.solid(
@@ -302,7 +386,9 @@ function enter(p, i) {
           ? -1
           : 1
   clearLeap(p)
-  p.leaps = p.landedLeap = 0
+  resetAir(p)
+  p.bestCombo = p.leaps = p.landedLeap = 0
+  p.wasFlip = p.wasLeap = false
   p.skating = true
   p.travel = dir
   p.camSide = side
@@ -385,7 +471,7 @@ function takeoff(game, dir) {
   p.launch = wallSpeed(p.pace, pipe.r)
   p.duration = (2 * p.launch) / gravity
   p.flight = 0
-  p.flipStart = null
+  resetAir(p)
   p.grounded = false
   p.yaw = forward(dir)
   p.spin = p.vx = p.vz = p.heave = p.bank = p.load = 0
@@ -409,24 +495,9 @@ function air(game, i, dt) {
   p.vy = p.launch - gravity * t
   p.drive = p.speed = p.launch
   p.run = dir * p.vy
-  // Lock in one trick per air. A deliberate flip wins simultaneous taps.
-  if (p.flipBuffer > 0 && !p.leapDuration && p.flipStart === null && p.duration - t > 0.34) {
-    p.flipStart = t
-    // Finish early so the rider can spot the landing. Preserve the minimum
-    // rotation time for a late tap, even on the shortest accepted air.
-    p.flipDuration = clamp((p.duration - t) * 0.56, 0.28, 0.62)
-    p.flipBuffer = 0
-    game.send('flip')
-  }
-  if (p.flipStart !== null) p.spin = TAU * smooth((t - p.flipStart) / p.flipDuration)
-  if (p.flipStart === null && p.leapBuffer > 0) startLeap(game, p.duration - t)
-  advanceLeap(game, dt)
+  playAir(game)
   if (t < p.duration) return
-  finishLeap(p)
-  if (p.flipStart !== null) {
-    p.flips++
-    p.landedFlip = 0.81
-  }
+  scoreAir(game)
   p.flight = p.spin = p.jump = p.flipBuffer = 0
   p.grounded = true
   p.y = summit + pipe.r
@@ -511,8 +582,8 @@ export function skate(game, i) {
   if (!p.skating && !enter(p, i)) return false
   p.entryTime += STEP
   p.landedFlip = Math.max(0, p.landedFlip - STEP)
-  if (i.attack) p.leapBuffer = 0.28
-  p.flipBuffer = i.jump ? 0.28 : Math.max(0, p.flipBuffer - STEP)
+  p.flipBuffer = Math.max(0, p.flipBuffer - STEP)
+  trickInput(p, i)
   p.steer += clamp(damp(p.steer, i.x, 12, STEP) - p.steer, -0.105, 0.105)
   p.braking = i.z > 0.13
   if (i.use && !p.exiting) {

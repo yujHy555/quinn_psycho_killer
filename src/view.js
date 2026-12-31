@@ -639,7 +639,7 @@ export class View {
     this.fish(this.yaw)
     this.city(dt)
     this.carts.forEach((fn) => fn(dt))
-    this.fx.draw(dt, this.camera)
+    this.fx.draw(dt, this.camera, warm)
     if (warm) {
       g.p = current
       return this.warmFrame()

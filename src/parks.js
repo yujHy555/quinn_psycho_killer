@@ -1,3 +1,5 @@
+import { pennants } from './footways.js'
+import { hillY, hillX } from './hill.js'
 import * as T from 'three'
 import { group, box, stick, cyl, mesh, tex, V, bake } from './art.js'
 import { finish as m } from './materials.js'
@@ -29,18 +31,20 @@ export function lamps(scene, game) {
     index = [],
     dots = []
   function pool(x, y, z, r, amp, bridge = false) {
+    const yale = bridge === 'yale'
+    const centre = yale ? hillX : viaduct
     const rows = bridge ? 20 : 1
     for (let j = 0; j <= rows; j++) {
       const at = z + r * (j / rows - 0.5) * 2
-      const h = bridge ? deckY(at) + 0.053 : y + 0.017
+      const h = yale ? hillY(at) + 0.028 : bridge ? deckY(at) + 0.053 : y + 0.017
       for (const side of [-1, 1]) {
         const i = vertices.length / 3
         const end = bridge
-          ? viaduct(at) + clamp(x - viaduct(z) + side * r, -6.53, 6.53)
+          ? centre(at) + clamp(x - centre(z) + side * r, -6.53, 6.53)
           : x + side * r
         vertices.push(end, h, at)
         uv.push(
-          bridge ? 0.5 + (end - viaduct(at) - x + viaduct(z)) / (2 * r) : side > 0 ? 1 : 0,
+          bridge ? 0.5 + (end - centre(at) - x + centre(z)) / (2 * r) : side > 0 ? 1 : 0,
           j / rows,
         )
         colors.push(amp, 0.69 * amp, 0.36 * amp)
@@ -53,6 +57,17 @@ export function lamps(scene, game) {
     pool(x + side * 3.93, y, z, 12.45, 0.52, true)
   }
   for (const a of game.city.solids) {
+    if (a.kind === 'yaleLamp') {
+      const { x, z, base: y, side: s } = a
+      cyl(fixtures, m.iron, x, y + 0.09, z, 0.14, 0.38, 0.1)
+      cyl(fixtures, m.pole, x, y + 2.63, z, 0.083, 5.22, 0.054)
+      stick(fixtures, m.pole, V(x, y + 5.18, z), V(x - s * 1.7, y + 5.46, z), 0.061, 0.046)
+      box(fixtures, m.iron, x - s * 1.74, y + 5.43, z, 0.83, 0.142, 0.346)
+      box(fixtures, m.lamp, x - s * 1.74, y + 5.346, z, 0.69, 0.028, 0.289)
+      dots.push(x - s * 1.74, y + 5.31, z)
+      pool(x - s * 3.7, y, z, 8.71, 0.49, 'yale')
+      continue
+    }
     if (a.kind !== 'parkLamp' && a.kind !== 'pathLight') continue
     const { x, base: y, z } = a
     const short = a.kind === 'pathLight'
@@ -114,20 +129,13 @@ export function bunting(scene, game) {
   const lines = [],
     posts = group(scene)
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
-  for (const [x, z, across] of [
-    [-48, 0, true],
-    [36, 0, true],
-    [-122, -37, false],
-    [0, 49, false],
-    [-67, 90, true],
-  ]) {
+  for (const [x, z, across, span] of pennants) {
     const y = 0.15
     const g = group(scene, x, y, z)
     if (across) g.rotation.y = Math.PI * 0.5
     const pos = [],
       colors = [],
       idx = []
-    const span = 7.58
     for (const side of [-1, 1]) {
       const a = x + (across ? 0 : side * span),
         b = z - (across ? side * span : 0)
@@ -147,7 +155,7 @@ export function bunting(scene, game) {
       ),
     )
     for (let i = 0; i < 16; i++) {
-      const mid = (i - 7.5) * 0.918,
+      const mid = (i - 7.5) * span * 0.1211,
         k = pos.length / 3
       const tint = new T.Color(
         ['#f74838', '#11b8b9', '#ffd444', '#f67a32', '#fff3c9', '#2461a5'][i % 6],

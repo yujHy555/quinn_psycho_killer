@@ -315,33 +315,9 @@ function kiosk(g, letters, lit) {
   panel(k, letters, 4, 0, 2.662, 2.986, 3.58, 0.467)
 }
 function pullThrough(g, letters) {
-  // Leave the two existing signposts in a pedestrian refuge between the
-  // carriageway and the pickup lane. Entry curves around the west post.
+  // Both approaches are marked by the street crew with the rest of Jorissen.
   const lane = ra.lane - ra.front + 3
   for (const s of [-1, 1]) {
-    const line = [
-      [0, lane + s * 1.53],
-      [8.69, lane + s * 1.53],
-      [10.91 + s * 0.69, lane + 0.61 + s * 1.38],
-      [12.59 + s * 1.06, lane + 1.92 + s * 1.07],
-      [14.26 + s * 1.26, lane + 4.15 + s * 0.85],
-    ]
-    for (const side of [-1, 1]) {
-      for (let j = 1; j < line.length; j++) {
-        const [a, b] = line[j - 1],
-          [x, z] = line[j]
-        box(
-          g,
-          m.yellow,
-          side * (x + a) * 0.5,
-          0.021,
-          (b + z) * 0.5,
-          Math.hypot(x - a, z - b),
-          0.008,
-          0.092,
-        ).rotation.y = -Math.atan2(z - b, side * (x - a))
-      }
-    }
     for (let i = 0; i < 2; i++) {
       const x = s * (5.63 + i * 1.07)
       for (const v of [-1, 1])

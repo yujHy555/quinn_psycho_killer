@@ -20,7 +20,7 @@ test('Cat Leap clears the rim and returns to the seat before both guided landing
   for (let k = 0; k < 1100 && p.leaps < 2; k++) {
     const airborne = p.flight > 0
     const early = !p.flight && Math.abs(p.s) > arc - 0.38 && p.run * p.s > 0
-    g.step({ z: -1, attack: p.leaps === 0 ? early : p.flight > 0.12, jump: p.leap > 0.05 })
+    g.step({ z: -1, attack: p.leaps === 0 ? early : p.flight > 0.12 })
     if (p.flight) {
       if (!airborne) {
         wallX = p.x

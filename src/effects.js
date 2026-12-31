@@ -1,8 +1,10 @@
+import { rush } from './rush.js'
 import { chassis, exhaust } from './basket.js'
 import * as T from 'three'
 import { V, tex, group } from './art.js'
 import { clamp } from './sim.js'
 export function effects(scene, g) {
+  const speedLines = rush(scene)
   const origin = new T.Object3D(),
     nozzle = V()
   const vertices = new T.BufferGeometry(),
@@ -106,7 +108,8 @@ export function effects(scene, g) {
       })
     }
   }
-  function draw(dt, cam) {
+  function draw(dt, cam, warm) {
+    speedLines(g.p, dt, cam, warm)
     const p = g.p
     let active = p.riding && p.grounded && p.speed > 3 && p.drift > 0.21
     if (active || p.boosting) {

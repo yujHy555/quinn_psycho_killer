@@ -1,3 +1,4 @@
+import { resetAir } from './tricks.js'
 import { clearLeap, streetLeap, launchSpeed } from './leap.js'
 import { coffeeStop } from './coffeeStop.js'
 import { angle, clamp, damp, dist, STEP as dt, Bridge } from './sim.js'
@@ -67,6 +68,7 @@ function carry(point, t) {
     point.carrierZ = dz / dt
   }
 }
+const bridgeWalk = { kind: 'walk', type: 'tile' }
 const street = { kind: 'road', type: 'asphalt' }
 const hash = (x, z) => Math.floor(x / 9) + Math.floor(z / 9) * 256
 const insideMap = (x, z) =>
@@ -212,12 +214,20 @@ export class Game {
   floorAt(x, z, ceiling = 100, pad = 0) {
     let h = asphalt(x, z),
       floor = street
+    if (z >= 105 && z < 469.5) {
+      const offset = Math.abs(x - viaduct(z))
+      if (offset >= 6.53 && offset <= 8.07) {
+        h += 0.135
+        floor = bridgeWalk
+      }
+    }
     if (Math.abs(x - pipe.x) <= pipe.w / 2 && Math.abs(z - pipe.z) <= lip) {
       h = rampY(z)
       floor = pipe
     }
     for (let a of this.nearby(x, z)) {
-      if (!within(a, x, z, ['stairs', 'ramp', 'walk'].includes(a.kind) ? 0 : pad)) continue
+      if (!within(a, x, z, ['stairs', 'ramp', 'walk', 'footway'].includes(a.kind) ? 0 : pad))
+        continue
       let y = surface(a, x, z)
       if (y <= ceiling + 0.015 && y > h) {
         h = y
@@ -267,9 +277,17 @@ export class Game {
   }
   mount(a) {
     this.active = a
+    resetAir(this.p)
+    this.p.skating = this.p.exiting = false
+    this.p.spin = this.p.flight = this.p.flipBuffer = 0
     a.support = null
     this.previous = null
     Object.assign(this.p, a, {
+      weightPitch: 0,
+      weightRoll: 0,
+      pitchRate: 0,
+      rollRate: 0,
+      axleForce: 0,
       vx: 0,
       vy: 0,
       vz: 0,
@@ -379,15 +397,18 @@ export class Game {
     const motor = braking
       ? 41
       : !target
-        ? 6.3
+        ? 5.32
         : overspeed
           ? 4.5
           : p.boosting
             ? 25
-            : 13.6 + 8.4 * launch + m.boost * 0.64
+            : 12.9 + 6.4 * launch + m.boost * 0.64
     const step = dt * (p.grounded ? 1 : 0.42) * motor
     const a = clamp((braking || p.detent ? 0 : target * cap) - along, -step, step)
     p.drive = along + a
+    // Longitudinal wheel force pitches the basket, independently of yaw.
+    // Collisions, downhill gravity and remounts don't create a motor impulse.
+    p.axleForce = p.grounded ? a / dt : 0
     p.braking = braking
     // Swivel in tight spots and taper the steering lock at road speeds.
     const lock = 1.76 + 1.66 / (1 + (p.speed / 10.7) ** 2) + m.steering * 0.107 + p.drift * 0.76
@@ -407,7 +428,7 @@ export class Game {
     const fx = Math.sin(p.yaw),
       fz = -Math.cos(p.yaw)
     const lateral = -p.vx * fz + p.vz * fx
-    const grip = p.grounded ? (23 + m.wheels * 0.72) * (1 - 0.914 * p.drift) : 0.33
+    const grip = p.grounded ? (21 + m.wheels * 0.72) * (1 - 0.914 * p.drift) : 0.33
     const correction = lateral * (1 - Math.exp(-grip * dt))
     p.slip = lateral
     const slope =
@@ -710,15 +731,27 @@ export class Game {
     }
     p.lidAxles = lids
     const q = p.grounded ? 1 : 0
+    // The basket leans under load and
+    // settles on release. No roll on a stationary caster swivel.
+    const lift = q * clamp(p.axleForce || 0, -33, 26) * 0.00183
+    const lean = q * clamp(p.turn * p.drive * 0.0035, -0.125, 0.125)
+    p.pitchRate =
+      (p.pitchRate || 0) + dt * (256 * (lift - (p.weightPitch || 0)) - 22 * (p.pitchRate || 0))
+    p.rollRate =
+      (p.rollRate || 0) + dt * (225 * (lean - (p.weightRoll || 0)) - 20 * (p.rollRate || 0))
+    p.weightPitch = (p.weightPitch || 0) + p.pitchRate * dt
+    p.weightRoll = (p.weightRoll || 0) + p.rollRate * dt
     p.pitch = damp(
       p.pitch,
-      q ? Math.atan((s[0].y + s[2].y - s[1].y - s[3].y) / 1.44) : clamp(0.023 * p.vy, -0.23, 0.29),
+      q
+        ? Math.atan((s[0].y + s[2].y - s[1].y - s[3].y) / 1.44) + p.weightPitch
+        : clamp(0.023 * p.vy, -0.23, 0.29),
       18,
       dt,
     )
     p.bank = damp(
       p.bank,
-      q ? clamp(s[2].y + s[3].y - s[0].y - s[1].y + p.turn * 0.046, -0.22, 0.22) : p.turn * 0.06,
+      q ? clamp(s[2].y + s[3].y - s[0].y - s[1].y + p.weightRoll, -0.22, 0.22) : p.turn * 0.06,
       14,
       dt,
     )
@@ -729,9 +762,8 @@ export class Game {
     // into a climb. Resolve the tangent in the local YXZ chassis frame.
     if (p.grounded && p.floor === street && p.z < -113.5) {
       const k = grade(p.z)
-      p.pitch = Math.atan(-k * Math.cos(p.yaw))
-      p.bank =
-        Math.atan(k * Math.sin(p.yaw) * Math.cos(p.pitch)) + clamp(p.turn * 0.016, -0.038, 0.038)
+      p.pitch = Math.atan(-k * Math.cos(p.yaw)) + p.weightPitch * 0.65
+      p.bank = Math.atan(k * Math.sin(p.yaw) * Math.cos(p.pitch)) + p.weightRoll * 0.58
       p.heave = -Math.min(0.035, settle)
     }
     const { x, y, z, yaw, pitch, bank, heave } = p

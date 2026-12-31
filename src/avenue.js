@@ -1,3 +1,4 @@
+import { asphalt } from './layout.js'
 import * as T from 'three'
 import { group, box, stick, ball, mesh, ring, V, tex, rng, bake, shadow, glow, cyl } from './art.js'
 import { finish as m } from './materials.js'
@@ -149,7 +150,7 @@ export function avenue(root, game) {
       const x = r.x + (r.across ? 0 : d),
         z = r.z + (r.across ? -d : 0)
       glow(lamps, '#ffb85a', x, 7.1 + r.base, z, 2.33, 0.91)
-      let cone = shadow(lamps, x, r.base + 0.017, z, 9.6, 9.6)
+      let cone = shadow(lamps, x, Math.max(0, asphalt(x, z)) + 0.019, z, 9.6, 9.6)
       cone.material = cone.material.clone()
       cone.material.color.set('#ffba5a')
       cone.material.blending = T.AdditiveBlending
