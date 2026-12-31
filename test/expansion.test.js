@@ -122,6 +122,19 @@ test('standard pad uses RT only for throttle and RB only for nitro', () => {
     const throttle = input.sample(0, true)
     assert.equal(throttle.z, -1)
     assert.equal(throttle.sprint, false)
+    axes[0] = 0.08
+    input.poll(1 / 120)
+    assert.equal(input.sample(0, true).x, 0)
+    for (const sign of [-1, 1]) {
+      axes[0] = sign * 0.5
+      input.poll(1 / 120)
+      const turn = input.sample(0, true)
+      assert.ok(turn.cartStick && turn.x * sign > 0.5 && turn.x * sign < 0.52)
+      const skate = input.sample(0, true, true)
+      assert.ok(!skate.cartStick && skate.x * sign < 0.45)
+      assert.equal(input.sample(0, false).x, skate.x)
+    }
+    axes[0] = 0
     buttons[11] = { value: 1, pressed: true }
     input.poll(0.016)
     assert.equal(input.sample(0, true).sprint, false)

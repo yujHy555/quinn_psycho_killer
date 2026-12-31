@@ -61,6 +61,7 @@ export const controls = [
   ['Jump ×2', 'Space', 'A / Cross', 'Up arrow'],
   ['Halfpipe carve', 'A / D or ← / →', 'Left stick or D-pad', 'Stick ← / →'],
   ['Pump / slow turn', 'W / S or ↑ / ↓', 'RT / LT or ↑ / ↓', 'Stick ↑ / ↓'],
+  ['Cat Leap off ramp', 'F', 'X / Square', 'Leap / Claws'],
   ['Air flip / ride out', 'Space / E', 'A / Y', 'Jump / ▶'],
   ['Drift / pounce', 'F', 'X / Square', 'Claws'],
   ['Ride / exit', 'E', 'Y / Triangle', 'Play symbol'],
@@ -86,6 +87,7 @@ export class Input {
     this.prev = {}
     this.stick = [0, 0]
     this.pad = [0, 0]
+    this.steerStick = 0
     this.events = {}
     const el = document.querySelector('#act')
     el.innerHTML = ['jump', 'attack', 'sprint', 'sneak', 'meow', 'use']
@@ -204,6 +206,7 @@ export class Input {
     this.events = {}
     this.pressed = {}
     this.pad = [0, 0]
+    this.steerStick = 0
     this.zero()
     document.querySelectorAll('#act .down').forEach((o) => o.classList.remove('down'))
   }
@@ -226,6 +229,11 @@ export class Input {
         y = axis(1),
         rx = axis(2),
         ry = axis(3)
+      // A softer, earlier pickup and a little headroom at full lock for
+      // sticks that don't reach the mechanical end of their travel.
+      const raw = g.axes[0] || 0
+      const u = clamp((Math.abs(raw) - 0.09) / 0.89, 0, 1)
+      this.steerStick = Math.sign(raw) * u * (1 + 0.18 * (1 - u))
       const pedal = (n) => clamp(((g.buttons[n]?.value || 0) - 0.035) / 0.882, 0, 1)
       this.gas = pedal(7)
       this.brake = pedal(6)
@@ -260,6 +268,7 @@ export class Input {
     } else {
       this.prev = {}
       this.pad = [0, 0]
+      this.steerStick = 0
       if (this.mode === 'Gamepad') this.modeChange('Keyboard')
     }
     if (this.ui.playing()) {
@@ -268,10 +277,20 @@ export class Input {
       if (x || y) this.ui.orbit(x * dt * 2.36, y * dt * 1.64)
     }
   }
-  sample(yaw, riding) {
+  sample(yaw, riding, skating = false) {
     let d = this.keys,
       x = Number(!!d.right) - !!d.left + this.stick[0] + this.pad[0],
       z = Number(!!d.down) - !!d.up + this.stick[1] + this.pad[1]
+    const cartStick =
+      riding &&
+      !skating &&
+      this.mode === 'Gamepad' &&
+      !this.prev.left &&
+      !this.prev.right &&
+      !d.left &&
+      !d.right &&
+      !this.stick[0]
+    if (cartStick) x = this.steerStick
     if (riding) {
       // Allow for a slightly diagonal thumb when pushing hard left/right.
       if (
@@ -285,6 +304,7 @@ export class Input {
     }
     let result = {
       ...this.pressed,
+      cartStick,
       hold: !!(d.attack || this.prev.attack || this.heldAttack != null),
       x: clamp(x, -1, 1),
       z: clamp(z, -1, 1),

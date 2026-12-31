@@ -4,7 +4,11 @@ Drive Quinn's shopping trolley through Braamfontein, collect golden fish, jump t
 
 ## Things to try
 
-- Choose **Esc → Skate park** and drive onto the halfpipe. Pump with W or RT, carve with the steering controls and tap Space or A at takeoff for a flip. Press E or Y to queue an exit. See the [5.2 playtest guide](docs/checkpoint-5.md) for the new skyline, manhole covers and other routes.
+- Open **Pause → Ra Coffee** to face the pyramid on Jorissen Street. Drive across the frontage, ease off RT and slow below 12 km/h at the pickup window for a nitro refill. Leave the hatch area to order again.
+- Use **RT** to accelerate, **LT** to brake or reverse, and **RB** to boost. On foot, push the stick partway for a walk, fully for a run, or hold **RB** to sprint. On keyboard, hold **Shift**.
+- Ride north along the green lane on Bertha Street from Juta. Cross the cast iron lids in each paved square to hear the two axles pass over them. Visit the Melle and Jorissen corner after dark to see the new office lights.
+
+- Choose **Esc → Skate park** and drive onto the halfpipe. Pump with W or RT and carve with the steering controls. At takeoff, choose **A / Space** for a flip or **X / F** for Cat Leap. On a touchscreen tap **Leap** in the halfpipe or the claw icon on a street ramp. Quinn springs above the cart and tucks back inside before re-entry. Land one trick per air. A fresh tap of X or F also works off a street ramp with enough lift. Press E or Y to queue an exit. See the [5.2 playtest guide](docs/checkpoint-5.md) for the new skyline, manhole covers and other routes.
 
 - Try **Esc → Taxi roof** to land on a moving minibus. For paws instead of wheels, press **E** first. Jump off with **Space**. You can also jump onto a passing taxi directly from street level.
 - Use **Esc → Park** for the jacarandas, mown lawns and four opposing jumps. At the fountain, choose **Controls & settings → Clock** to try the night lighting. Listen as you drive away.
@@ -24,6 +28,8 @@ Drive Quinn's shopping trolley through Braamfontein, collect golden fish, jump t
 | Sprint / sneak on foot | Shift / C | RB / LB |
 | Jump twice | Space | A |
 | Drift / pounce | F | X |
+| Cat Leap at ramp takeoff | Tap F | Tap X / Square |
+| Halfpipe flip | Space | A / Cross |
 | Exit / enter | E | Y |
 | Hooter / meow | M | B |
 | Orbit and recentre | Drag or IJKL / Q | Right stick / RS |

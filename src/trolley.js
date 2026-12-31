@@ -1,4 +1,5 @@
 import { grade } from './layout.js'
+import { yaleLift } from './hill.js'
 import { lampLens } from './materials.js'
 import { Pennant } from './flag.js'
 import { finishes, metal, textile } from './finishes.js'
@@ -472,7 +473,8 @@ export function trolley(scene, game) {
   const soft = shadow(contact, 0, 0.002, 0, 1.78, 2.49)
   soft.material = soft.material.clone()
   const upAxis = V(0, 1, 0),
-    normal = V()
+    normal = V(),
+    inverseFrame = new T.Quaternion()
   contact.name = 'Wheel contact'
   contact.scale.set(0.55, 0.5, 0.55)
   frame.name = 'Shopping cart'
@@ -571,6 +573,14 @@ export function trolley(scene, game) {
         jet.root.rotation.y = 0.036 * Math.sin(0.514 * t)
       }
     }
+    const hillside = p.riding && p.grounded && !p.skating && p.floor?.kind === 'road' && z < -113.5
+    const slope = hillside ? grade(z) : 0
+    const centreLift = hillside ? yaleLift(x, z) : 0
+    if (hillside)
+      normal
+        .set(0, 1, -slope)
+        .normalize()
+        .applyQuaternion(inverseFrame.copy(frame.quaternion).invert())
     for (let [n, { wheel, pivot, end }] of casters.entries()) {
       if (!p.riding) {
         pivot.position.y = 0
@@ -592,7 +602,21 @@ export function trolley(scene, game) {
               0.142,
             )
           : -0.021
-      pivot.position.y += (extension - pivot.position.y) * (1 - Math.exp(-dt * 29))
+      if (hillside) {
+        // Resolve the tyre contact against the incline at the interpolated
+        // render position. A full physics tick of lag is visible at speed.
+        const { x: dx, z: dz } = pivot.position
+        const step =
+          yaleLift(
+            x + dx * 0.55 * Math.cos(yaw) - dz * 0.55 * Math.sin(yaw),
+            z + dx * 0.55 * Math.sin(yaw) + dz * 0.55 * Math.cos(yaw),
+          ) - centreLift
+        const sink =
+          ((cart.heave || 0) - step) / Math.hypot(1, slope) +
+          frame.scale.x * dx * normal.x +
+          frame.scale.z * dz * normal.z
+        pivot.position.y = clamp((0.003 - sink) / (frame.scale.y * normal.y), -0.22, 0.235)
+      } else pivot.position.y += (extension - pivot.position.y) * (1 - Math.exp(-dt * 29))
       wheel.rotation.x -= dt * Math.min(39, p.speed / 0.061) * Math.sign(p.drive)
       let target = (p.drive < 0 ? Math.PI : 0) + (end < 0 ? clamp(-turn * 0.165, -0.57, 0.57) : 0)
       pivot.rotation.y += angle(target - pivot.rotation.y) * (1 - Math.exp(-12 * dt))

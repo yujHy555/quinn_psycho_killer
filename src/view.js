@@ -1,3 +1,4 @@
+import { level } from './leap.js'
 import { pipe, summit } from './hill.js'
 import { taxiClearance, taxiPose, bridgePullback } from './sightline.js'
 import { reflections } from './finishes.js'
@@ -15,7 +16,7 @@ import { cityArt } from './city.js'
 import { trolley } from './trolley.js'
 import { player, pickups, preload } from './actors.js'
 import { clamp, damp, angle, dist, TAU } from './sim.js'
-import { within, slopeX, slopeZ, elevation, grade } from './layout.js'
+import { asphalt, within, slopeX, slopeZ, elevation, grade } from './layout.js'
 
 function atmosphere(scene, sky, moon, game) {
   const flare = document.querySelector('#vignette')
@@ -334,6 +335,7 @@ export class View {
       bank: 0,
       turn: 0,
       spin: 0,
+      leap: 0,
       heave: 0,
       twist: 0,
       land: 0,
@@ -424,13 +426,14 @@ export class View {
       // A three-quarter chase angle on the flat swings to a side shot
       // at the lip. Stay inside the coping as the rider drops back in.
       const air = Math.max(0, p.y - summit - pipe.r)
+      const close = level(p.leap || 0)
       const rise = clamp((Math.abs(p.s) - 2.5) / 16, 0, 1)
       const wall = rise * rise * (3 - 2 * rise)
       const scale = [0.8, 0.91, 1][this.zoom] * clamp(0.94 / camera.aspect, 1, 1.29)
       const lead = p.exiting ? 0.075 : 0.105
       const look = V(
         p.x + p.vx * lead,
-        p.y + elevation(p.x, p.z) + 0.92 + clamp(p.vy * 0.051, -0.62, 0.84),
+        p.y + elevation(p.x, p.z) + 0.92 - 0.38 * close + clamp(p.vy * 0.051, -0.62, 0.84),
         p.z + clamp(p.vz * lead, -1.7, 1.7),
       )
       if (!this.filming) {
@@ -446,10 +449,10 @@ export class View {
         angle(targetYaw - this.skateAzimuth) * (1 - Math.exp(-dt * (p.exiting ? 7.8 : 9.1)))
       this.yaw = this.skateAzimuth
       this.focus.lerp(look, 1 - Math.exp(-dt * 20))
-      const boom = (7.15 + wall * 0.88 + air * 0.15) * scale
+      const boom = (7.15 + wall * 0.88 + air * 0.15 - 2.16 * close) * scale
       camera.position.set(
         p.x - Math.sin(this.yaw) * boom,
-        p.y + elevation(p.x, p.z) + 3.95 + wall * 0.58 + Math.max(0, -p.vy) * 0.057,
+        p.y + elevation(p.x, p.z) + 3.95 + wall * 0.58 - 2.53 * close + Math.max(0, -p.vy) * 0.057,
         p.z + Math.cos(this.yaw) * boom,
       )
       const limit = pipe.flat + pipe.r - 1.22
@@ -534,6 +537,11 @@ export class View {
     const shake = (p.shock || 0) * 0.31
     camera.position.y +=
       elevation(this.focus.x, this.focus.z) + shake * Math.cos(this.game.time * 119)
+    // A low orbit or a sudden climb must not put the camera below Yale Rd.
+    if (p.z < -113.5 && camera.position.z < -113.5) {
+      const { x, z } = camera.position
+      camera.position.y = Math.max(camera.position.y, asphalt(x, z) + elevation(x, z) + 0.38)
+    }
     camera.position.x += shake * Math.sin(this.game.time * 97)
     camera.fov = damp(
       camera.fov,
@@ -608,6 +616,8 @@ export class View {
         const a = prev[key] ?? current[key] ?? 0
         pose[key] = a + ((current[key] ?? a) - a) * blend
       }
+      // Never interpolate 1 back to 0 through a second leap on landing.
+      if (current.leap > 0) pose.leap = prev.leap + (current.leap - prev.leap) * blend
       if (prev.skating && current.skating)
         pose.spin = prev.spin + angle(current.spin - prev.spin) * blend
       pose.yaw = prev.yaw + angle(current.yaw - prev.yaw) * blend

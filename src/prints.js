@@ -78,7 +78,12 @@ export function pawTrail(scene, game, model) {
   function drop(f, at, p) {
     const { x, z } = at,
       { floor, h } = game.floorAt(x, z, p.y + 0.16)
-    if (!floor || floor.body || floor.kind === 'taxi' || Math.abs(h - p.y) > 0.24) return
+    if (!floor || Math.abs(h - p.y) > 0.24) return
+    // A single touchdown drives the impression and the sound, including
+    // straddling the edge of grass, a bench, or a cast iron cover.
+    if (floor.kind === 'taxi') game.send('taxiStep', p.speed / 9.6)
+    else game.send('step', { surface: floor.type, front: f.front, speed: p.speed, sneak: p.sneak })
+    if (floor.body || floor.kind === 'taxi') return
     const mark = slots[index]
     Object.assign(mark, {
       time: game.time,
@@ -120,13 +125,9 @@ export function pawTrail(scene, game, model) {
       const span = gait === clip ? (phase - prior + 1) % 1 : phase
       for (let j = 0; j < feet.length; j++) {
         const f = feet[j]
-        if ((phase - phases[clip][j] + 1) % 1 > span || t - f.last < 0.095) continue
+        if (!span || (phase - phases[clip][j] + 1) % 1 >= span || t - f.last < 0.095) continue
         const a = f.position.setFromMatrixPosition(f.bone.matrixWorld)
         drop(f, a, p)
-        game.send(
-          p.floor.kind === 'taxi' ? 'taxiStep' : 'step',
-          p.floor.kind === 'taxi' ? p.speed / 8 : p.floor.type,
-        )
         f.last = t
       }
       gait = clip

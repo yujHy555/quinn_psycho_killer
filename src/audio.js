@@ -1,3 +1,4 @@
+import { pawSample } from './paws.js'
 import { asset } from './asset.js'
 // Per-contact synthesis keeps every paw strike short and slightly different.
 export class AudioEngine {
@@ -69,6 +70,7 @@ export class AudioEngine {
         .catch(() => {})
       this.layers = {}
       this.samples = {}
+      this.pads = new Map()
       for (const key of [
         'water',
         'motor',
@@ -306,6 +308,21 @@ export class AudioEngine {
     if (!this.ctx || !this.settings.sound) return
     let pitch = 0.87 + Math.random() * 0.26
     switch (key) {
+      case 'cover': {
+        // Damped cast iron ring and the shorter rim tick from each axle.
+        const k = value.rear ? 0.91 : 1
+        const amp = 0.4 + Math.min(0.65, value.speed / 19)
+        this.rustle(1440, 0.078, 0.22 * amp, 1.9)
+        this.tone(174 * k, 112 * k, 0.15, 0.16 * amp)
+        this.tone(506 * k, 487 * k, 0.19, 0.082 * amp, 0.004)
+        this.tone(1280 * k, 1265 * k, 0.12, 0.042 * amp, 0.009)
+        break
+      }
+      case 'coffee':
+        this.rustle(2600, 0.46, 0.13, 0.64)
+        this.tone(1680, 1620, 0.22, 0.067, 0.19)
+        this.tone(2740, 2710, 0.125, 0.027, 0.2)
+        break
       case 'horn':
         this.tone(480, 440, 0.36, 0.08, 0, 'sawtooth')
         this.tone(602, 570, 0.29, 0.11, 0.012, 'triangle')
@@ -356,6 +373,16 @@ export class AudioEngine {
         this.tone(1050, 502, 0.14, 0.074)
         this.rustle(3350, 0.18, 0.13, 0.65)
         break
+      case 'leap':
+        this.rustle(1450, 0.32, 0.14, 0.65)
+        this.rustle(3800, 0.41, 0.05, 0.76)
+        this.oneShot('paw', 0.102, 1.31)
+        break
+      case 'catch':
+        this.oneShot('paw', 0.113, 1.09)
+        this.oneShot('wheels', 0.115, 1.42, 0.032)
+        this.tone(162, 79, 0.112, 0.095)
+        break
       case 'flip':
         this.rustle(650, 0.46, 0.275, 0.85)
         this.rustle(2420, 0.38, 0.11, 1.1)
@@ -390,9 +417,22 @@ export class AudioEngine {
         this.rustle(490 * pitch, 0.23, 0.38, 0.5)
         this.tone(126 * pitch, 42, 0.22, 0.113)
         break
-      case 'impact':
-      case 'land':
       case 'step': {
+        const { surface, speed, front, sneak } = value
+        const run = Math.min(1, speed / 9.6)
+        const id = surface + (front ? 'F' : 'H') + (Math.random() < 0.5 ? 0 : 1)
+        if (!this.pads.has(id)) this.pads.set(id, pawSample(this.ctx, surface, front))
+        const voice = this.ctx.createBufferSource()
+        const gain = this.ctx.createGain()
+        voice.buffer = this.pads.get(id)
+        gain.gain.value = (sneak ? 0.033 : 0.066 + run * 0.05) * (front ? 1 : 0.81)
+        voice.playbackRate.value = 0.89 + pitch * 0.14 + run * 0.11 + Math.random() * 0.09
+        voice.connect(gain).connect(this.bus)
+        voice.start()
+        break
+      }
+      case 'impact':
+      case 'land': {
         const [hz, noise, len, q] = {
           rubber: [98, 413, 0.11, 1.6],
           wood: [175, 516, 0.146, 2],
@@ -401,11 +441,7 @@ export class AudioEngine {
           metal: [780, 3722, 0.14, 3],
           crystal: [995, 2700, 0.195, 4],
         }[value] || [120, 500, 0.15, 2]
-        let v = key === 'land' ? 2.05 : key === 'impact' ? 2.6 : 1
-        if (key === 'step') {
-          this.oneShot('paw', 0.052, pitch * 1.13)
-          v = 0.28
-        }
+        const v = key === 'land' ? 2.05 : 2.6
         this.rustle(noise * pitch, len, 0.123 * v, q)
         this.tone(hz * pitch, hz * (q > 2 ? 0.94 : 0.52) * pitch, len, 0.064 * v)
         if (value === 'wood') this.tone(88 * pitch, 63, 0.17, 0.08 * v)

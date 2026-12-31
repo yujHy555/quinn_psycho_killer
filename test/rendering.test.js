@@ -107,11 +107,11 @@ test('both depressions are drivable along their street without launching the car
 test('the six cast lids line up with tyre contact, clear the tarmac and have no overlapping props', () => {
   const { city } = new Game()
   const road = new Mesh(roadbed())
-  const covers = city.props.filter((o) => o.kind === 'cover')
+  const covers = city.props.filter((o) => o.kind === 'cover' && o.base < 0)
   assert.equal(covers.length, 6)
   const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
   for (const r of covers) {
-    assert.equal(r.radius, 0.43)
+    assert.equal(r.radius, 0.51)
     assert.equal(r.w, 2 * r.radius)
     assert.equal(r.d, 2 * r.radius)
     assert.ok(!city.solids.some((s) => s !== r && within(s, r.x, r.z, r.radius)))

@@ -23,16 +23,24 @@ export function parkLayout(city) {
     ])
       city.fish(x + u * r, z + v * r, h)
     for (const side of [-1, 1]) {
+      // The long axis follows the path. The slats face inward, so only
+      // the narrow strip on the lawn side reaches the top of the back.
+      const bx = x + u * 18 + v * 4.4 * side
+      const bz = z + v * 18 - u * 4.4 * side
+      city.solid('bench', bx, bz, u ? 2.6 : 0.75, v ? 2.6 : 0.75, 0.15, 0.609, 'wood', {
+        u,
+        v,
+        side,
+      })
       city.solid(
-        'bench',
-        x + u * 18 + v * 4.4 * side,
-        z + v * 18 - u * 4.4 * side,
-        v ? 2.64 : 0.76,
-        u ? 2.64 : 0.76,
-        0.15,
-        1.08,
+        'backrest',
+        bx + v * side * 0.34,
+        bz - u * side * 0.34,
+        u ? 2.6 : 0.14,
+        v ? 2.6 : 0.14,
+        0.609,
+        1.065,
         'wood',
-        { u, v, side },
       )
       city.prop(
         'parkLamp',
@@ -94,6 +102,9 @@ export function neighbourhood(city) {
   let index = 0
   for (const b of city.blocks.filter((o) => !o.park)) {
     const { x, z } = b
+    // Place the lids on the pavers, clear of the central cobbled strip.
+    city.cover(x - 19, z + 3.08, 0.173)
+    city.cover(x + 15, z - 3.08, 0.173)
     solid('plaza', x, z, 60, 21, 0.151, 0.172, 'tile', { index: index++ })
     for (let side of [-1, 1]) {
       for (let k of [-22, -6, 11, 23]) {

@@ -1,3 +1,4 @@
+import { advanceLeap, clearLeap, finishLeap, startLeap } from './leap.js'
 import { clamp, STEP, TAU, damp, angle, mix } from './sim.js'
 
 // Chainage is measured north from the city. The rendered road, wheel samples,
@@ -22,6 +23,13 @@ export function hillX(z) {
 }
 export const slope = (z) => (hillY(z + 0.05) - hillY(z - 0.05)) * 10
 export const campus = (z) => z <= -236 && z >= -315
+// Match the top of the Yale ribbons at the kerb and on both pavements.
+export function yaleLift(x, z) {
+  if (z > -113.5 || z <= -528 || campus(z)) return 0
+  const d = Math.abs(x - hillX(z))
+  if (d < 6.97 || d > 9.52) return 0
+  return d <= 7.13 ? 0.114 : 0.104
+}
 export function bounds(z) {
   if (z <= -528) return [-173, -23]
   if (campus(z)) return [-180, -39]
@@ -293,6 +301,8 @@ function enter(p, i) {
         : dz > 3
           ? -1
           : 1
+  clearLeap(p)
+  p.leaps = p.landedLeap = 0
   p.skating = true
   p.travel = dir
   p.camSide = side
@@ -356,6 +366,8 @@ function rideOut(game, dt) {
   p.run = Math.cos(p.yaw) * p.speed
   across(p, dt)
   if ((p.x - pipe.x) * p.exitSide < edge + 0.42) return
+  clearLeap(p)
+  p.landedLeap = 0
   p.exiting = p.skating = false
   p.exitSide = p.bank = p.turn = p.heave = p.load = p.steer = p.spin = p.slip = 0
   p.exitLock = 0.35
@@ -397,7 +409,8 @@ function air(game, i, dt) {
   p.vy = p.launch - gravity * t
   p.drive = p.speed = p.launch
   p.run = dir * p.vy
-  if (p.flipBuffer > 0 && p.flipStart === null && p.duration - t > 0.34) {
+  // Lock in one trick per air. A deliberate flip wins simultaneous taps.
+  if (p.flipBuffer > 0 && !p.leapDuration && p.flipStart === null && p.duration - t > 0.34) {
     p.flipStart = t
     // Finish early so the rider can spot the landing. Preserve the minimum
     // rotation time for a late tap, even on the shortest accepted air.
@@ -406,7 +419,10 @@ function air(game, i, dt) {
     game.send('flip')
   }
   if (p.flipStart !== null) p.spin = TAU * smooth((t - p.flipStart) / p.flipDuration)
+  if (p.flipStart === null && p.leapBuffer > 0) startLeap(game, p.duration - t)
+  advanceLeap(game, dt)
   if (t < p.duration) return
+  finishLeap(p)
   if (p.flipStart !== null) {
     p.flips++
     p.landedFlip = 0.81
@@ -495,6 +511,7 @@ export function skate(game, i) {
   if (!p.skating && !enter(p, i)) return false
   p.entryTime += STEP
   p.landedFlip = Math.max(0, p.landedFlip - STEP)
+  if (i.attack) p.leapBuffer = 0.28
   p.flipBuffer = i.jump ? 0.28 : Math.max(0, p.flipBuffer - STEP)
   p.steer += clamp(damp(p.steer, i.x, 12, STEP) - p.steer, -0.105, 0.105)
   p.braking = i.z > 0.13

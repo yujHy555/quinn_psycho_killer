@@ -1104,10 +1104,11 @@ td:first-child {
   to {background-position: -155% center}
 }
 
-/* The stick and the two active halfpipe actions stay in familiar positions. */
-.skating #act button:not([data-action='use'],[data-action='jump']),
+/* Halfpipe touch controls. */
+.skating #act button:not([data-action='use'],[data-action='jump'],[data-action='attack']),
 .skating #act svg { display: none; }
-.skating #act [data-action='use'] {right: 5.2em;bottom: .1em;width: 3.85em;height: 3.85em;}
+.skating #act [data-action='attack']::after {content: 'LEAP';font-family:var(--display);color:#9ffff1;}
+.skating #act [data-action='use'] {right: 1.25em;bottom: 5.25em;width: 3.85em;height: 3.85em;}
 .skating #act [data-action='use']::after {content: 'EXIT';font-family:var(--display);}
 .skating #act [data-action='jump']::after {content: 'FLIP';font-family:var(--display);}
 .skating #context {pointer-events: none;bottom: max(14%,calc(var(--bottom) + 3.4em));}

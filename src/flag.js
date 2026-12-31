@@ -4,9 +4,15 @@ import {clamp} from './sim.js'
 // Clamped flexible cantilever with a tethered fabric grid. Local coordinates
 // measure the spring in cart units. Inertial forces come from world velocity.
 const V=()=>new T.Vector3()
+// Lengthen only the bare shaft. The four upper links set the cloth pitch.
+const shaft = .185, edgePitch = .118
+function atRest(v,k){
+  const lower=Math.min(k,4)
+  return v.set(.017,.116,.01).setLength(lower*shaft+(k-lower)*edgePitch)
+}
 export class Pennant {
  constructor(){
-  this.pole=Array.from({length:9},(_,k)=>new T.Vector3(.017*k,.116*k,.01*k))
+  this.pole=Array.from({length:9},(_,k)=>atRest(V(),k))
   this.motion=this.pole.map(V)
   this.fabric=Array.from({length:55},(_,k)=>this.pole[8-Math.floor(k/11)].clone().add(new T.Vector3((k%11)*.037,0,(k%11)*.055)))
   this.wind=this.fabric.map(V)
@@ -35,11 +41,11 @@ export class Pennant {
    for(let k=1;k<9;k++){
     const a=pole[k],v=motion[k],u=k/8
     old.copy(a)
-    dir.set(.017*k,.116*k,.01*k).sub(a)
+    atRest(dir,k).sub(a)
     v.addScaledVector(dir,142*h).addScaledVector(stress,h*u*u*2.04).multiplyScalar(.928)
     a.addScaledVector(v,h)
     dir.subVectors(a,pole[k-1]);dir.y=Math.max(.062,dir.y)
-    a.copy(pole[k-1]).addScaledVector(dir.normalize(),.118)
+    a.copy(pole[k-1]).addScaledVector(dir.normalize(),k<=4?shaft:edgePitch)
     v.subVectors(a,old).multiplyScalar(1/h)
    }
    for(let j=0;j<55;j++){
@@ -55,7 +61,7 @@ export class Pennant {
     pt.copy(fabric[j-1]).addScaledVector(dir.normalize(),.082)
     if(row){
       dir.subVectors(pt,fabric[j-11]).normalize()
-      pt.lerp(dir.multiplyScalar(.118).add(fabric[j-11]),.79)
+      pt.lerp(dir.multiplyScalar(edgePitch).add(fabric[j-11]),.79)
     }
     v.subVectors(pt,old).multiplyScalar(1/h).clampLength(0,6)
    }

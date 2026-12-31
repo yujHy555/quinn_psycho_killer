@@ -1,3 +1,4 @@
+import { level } from './leap.js'
 import { Quaternion, Vector3 } from 'three'
 const right = new Vector3(1, 0, 0)
 const up = new Vector3(0, 1, 0)
@@ -8,7 +9,11 @@ const offset = new Vector3()
 // Turn around the normal to the plywood, then flip about the cart's axle.
 // A world-space yaw would put the wheels on the wrong side of the wall.
 export function skateRotation(q, p) {
-  q.setFromAxisAngle(right, p.pitch).multiply(rotation.setFromAxisAngle(up, -p.yaw))
+  // Flatten the cart under the cat during a leap, around the same
+  // balance point as a flip. The wheels return to the wall tangent.
+  q.setFromAxisAngle(right, p.pitch * (1 - level(p.leap || 0))).multiply(
+    rotation.setFromAxisAngle(up, -p.yaw),
+  )
   if (p.spin) q.multiply(rotation.setFromAxisAngle(right, p.spin))
   if (p.bank) q.multiply(rotation.setFromAxisAngle(back, p.bank))
   return q
@@ -30,7 +35,7 @@ export function chassis(frame, cart, player, scaled = true) {
   if (p.skating) {
     skateRotation(frame.quaternion, p)
     // Keep the centre of mass fixed through a somersault.
-    if (p.spin) {
+    if (p.spin || p.leap) {
       frame.position.y += 0.66 * Math.cos(p.pitch)
       frame.position.z += 0.66 * Math.sin(p.pitch)
       frame.position.addScaledVector(offset.copy(up).applyQuaternion(frame.quaternion), -0.66)

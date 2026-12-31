@@ -1,3 +1,5 @@
+import { bertha } from './bertha.js'
+import { melleOffice } from './melle.js'
 import { isGallery } from './gallery.js'
 import { tenants } from './tenants.js'
 import { directory } from './tenants.js'
@@ -5,6 +7,7 @@ import { windowDisplay, fascia, shopMaterials, shopLights } from './shops.js'
 import { perimeter } from './frontage.js'
 import { shopfronts } from './layout.js'
 import { lanes } from './lanes.js'
+import { raCoffee } from './coffee.js'
 import { coverGeometry } from './covers.js'
 import { markers } from './reflectors.js'
 import { headlights } from './lighting.js'
@@ -602,6 +605,7 @@ export async function cityArt(scene, game, camera, progress) {
   const streets = group(root)
   roads(streets, city, dashes)
   batch(streets)
+  bertha(root,city)
   await progress('Building the shopfronts…')
   for (let b of city.blocks) {
     await progress()
@@ -610,7 +614,7 @@ export async function cityArt(scene, game, camera, progress) {
       if (Math.abs(b.x - a.x) < b.w / 2 && Math.abs(b.z - a.z) < b.d / 2) house(g, a, lease)
     if (g.children.length) batch(g, visible)
   }
-  animated.push(shopLights(root))
+  animated.push(raCoffee(root,game), melleOffice(root,game), shopLights(root))
   await progress('Adding street lights…')
   for (let sector of [-1, 1]) {
     let g = group(root)

@@ -1,3 +1,5 @@
+import { clearLeap, streetLeap, launchSpeed } from './leap.js'
+import { coffeeStop } from './coffeeStop.js'
 import { angle, clamp, damp, dist, STEP as dt, Bridge } from './sim.js'
 import {
   district,
@@ -139,6 +141,8 @@ export class Game {
       grace: 0.09,
       floor: street,
       impact: 0,
+      leaps: 0,
+      leap: 0,
     }
     this.springs.forEach((s) => {
       s.y = 0
@@ -147,6 +151,7 @@ export class Game {
   }
   visit(key) {
     const [x, z, yaw] = {
+      coffee: [0, -79.75, 0],
       gallery: [-80.31, 82.45, -0.115],
       hill: [-124.4, -104, 0],
       skate: [pipe.x - 18, pipe.z, Math.PI / 2],
@@ -286,6 +291,7 @@ export class Game {
     })
     this.p.floor = this.floorAt(a.x, a.z, a.y + 0.04).floor
     this.p.inheritX = this.p.inheritZ = 0
+    clearLeap(this.p)
     this.send('mount')
   }
   exit() {
@@ -324,6 +330,7 @@ export class Game {
         p.inheritX = p.carrierX || 0
         p.inheritZ = p.carrierZ || 0
       }
+      clearLeap(this.p)
       this.send('exit')
       return
     }
@@ -336,7 +343,8 @@ export class Game {
     const axis = clamp(i.x, -1, 1)
     if (axis * p.steer < 0) p.steer = 0
     const recenter = Math.abs(axis) < Math.abs(p.steer)
-    p.steer = damp(p.steer, axis, (recenter ? 36 : 20) + m.steering * 1.25, dt)
+    const response = i.cartStick ? (recenter ? 54 : 34) : recenter ? 36 : 20
+    p.steer = damp(p.steer, axis, response + m.steering * 1.25, dt)
     const drift = !!i.hold && p.speed > 4 && p.grounded
     p.drift = damp(p.drift, +drift, drift ? 10 : 11, dt)
     const x = Math.sin(p.yaw),
@@ -392,6 +400,7 @@ export class Game {
       p.steer *
       lock *
       direction *
+      (i.cartStick ? 1 + 0.08 * clamp((25 - p.speed) / 8, 0, 1) : 1) *
       (this.sensitivity ?? 1) *
       (p.grounded ? 0.44 + 0.56 * clamp(p.speed / 1.5, 0, 1) : 0.46)
     p.yaw += dt * p.turn
@@ -417,7 +426,7 @@ export class Game {
       z = -i.z * az + ax * i.x
     const r = Math.hypot(x, z)
     if (r > 0.045 && !p.attack) p.yaw += angle(Math.atan2(x, -z) - p.yaw) * (1 - Math.exp(-dt * 19))
-    const gain = (i.sneak ? 1.54 : i.sprint ? 7 : 4.3) / Math.max(1, r)
+    const gain = (i.sneak ? 1.54 : i.sprint ? 9.6 : 5.35) / Math.max(1, r)
     if (i.attack && p.grounded) {
       if (r > 0.05) p.yaw = Math.atan2(x, -z)
       Object.assign(p, {
@@ -577,6 +586,9 @@ export class Game {
     if (p.buffer > 0 && (was || p.grace > 0 || p.jumps < 2)) {
       p.jumps = was || p.grace > 0 ? 1 : 2
       p.vy = p.riding ? (p.jumps === 1 ? 10.35 : 7.45) : p.jumps === 1 ? 11.14 : 7.72
+      // Keep the downward component of a fast Yale descent, so a small
+      // hop doesn't launch the trolley over the whole remaining slope.
+      if (was && prev === street && p.z < -113.5) p.vy += clamp(grade(p.z) * p.vz, -8.5, 2.5)
       p.twistSide = p.steer < -0.05 ? -1 : 1
       p.grounded = false
       p.grace = p.jump = p.buffer = 0
@@ -586,13 +598,13 @@ export class Game {
       old = p.y
     let { floor, h } = this.floorAt(p.x, p.z, old + (snap ? 0.22 : 0.035), p.riding ? 0.14 : 0.105)
     if (snap && prev.kind === 'ramp' && prev !== floor && atRamp(prev, p.x, p.z) >= 1) {
-      const v = p.vx * prev.dx + p.vz * prev.dz
-      p.vy = Math.max(1, Math.min(12.5, ((v * prev.rise) / prev.len) * 1.63))
+      p.vy = launchSpeed(p, prev)
       p.y = prev.top
       p.grounded = false
       p.jump = 0
       p.jumps = 1
       p.grace = 0
+      p.rampAir = p.riding
       this.send('ramp')
     }
     p.vy -= dt * (p.riding ? 18 : 21)
@@ -613,7 +625,10 @@ export class Game {
         p.vy = 0
       }
     }
-    if ((p.y <= h && p.vy <= 0) || (p.grounded && old - h <= 0.31)) {
+    if (
+      (p.y <= h && (p.vy <= 0 || (floor === street && p.z < -113.5))) ||
+      (p.grounded && old - h <= 0.31)
+    ) {
       if (!was && p.vy < -2) {
         p.impact = clamp(-p.vy / 14, 0.2, 1)
         p.land = 0.15
@@ -665,17 +680,20 @@ export class Game {
   suspension() {
     const p = this.p,
       s = this.springs
-    let i = 0
+    let i = 0,
+      lids = 0
+    // Read the actual wheel samples, not the expanded player footprint.
     for (let u of [-1, 1])
       for (let f of [1, -1]) {
         let a = s[i++],
           fx = Math.sin(p.yaw),
           fz = -Math.cos(p.yaw)
-        let y = this.floorAt(
+        const { h: y, floor } = this.floorAt(
           p.x + fx * f * 0.36 - fz * u * 0.25,
           p.z + fz * f * 0.36 + fx * u * 0.25,
           p.y + 0.33,
-        ).h
+        )
+        if (p.grounded && floor.kind === 'cover') lids |= f > 0 ? 1 : 2
         a.ground = p.grounded ? clamp(y, p.y - 0.23, p.y + 0.23) : p.y
         if (Math.abs(a.y - p.y) > 0.36) {
           a.y = p.y
@@ -685,6 +703,12 @@ export class Game {
         a.v += dt * (k * k * (a.ground - a.y) - 1.36 * k * (a.v - p.vy))
         a.y += a.v * dt
       }
+    const strike = lids & ~(p.lidAxles || 0)
+    if (strike && p.speed > 0.45 && !p.lidDelay) {
+      this.send('cover', { speed: p.speed, rear: !!(strike & 2) })
+      p.lidDelay = 0.024
+    }
+    p.lidAxles = lids
     const q = p.grounded ? 1 : 0
     p.pitch = damp(
       p.pitch,
@@ -701,6 +725,15 @@ export class Game {
     const travel = q * (s.reduce((v, a) => v + a.y, 0) * 0.25 - p.y)
     const settle = 0.11 * Math.sin((Math.PI * p.land) / 0.15) * p.impact
     p.heave = damp(p.heave, clamp(travel - settle, -0.087, 0.059), 24, dt)
+    // Spring lag in absolute Y previously compressed the whole trolley
+    // into a climb. Resolve the tangent in the local YXZ chassis frame.
+    if (p.grounded && p.floor === street && p.z < -113.5) {
+      const k = grade(p.z)
+      p.pitch = Math.atan(-k * Math.cos(p.yaw))
+      p.bank =
+        Math.atan(k * Math.sin(p.yaw) * Math.cos(p.pitch)) + clamp(p.turn * 0.016, -0.038, 0.038)
+      p.heave = -Math.min(0.035, settle)
+    }
     const { x, y, z, yaw, pitch, bank, heave } = p
     Object.assign(this.active, { x, y, z, yaw, pitch, bank, heave })
   }
@@ -714,6 +747,9 @@ export class Game {
     this.clock = (this.clock + dt) % 1440
     for (let key of [
       'shock',
+      'lidDelay',
+      'leapBuffer',
+      'landedLeap',
       'hit',
       'lock',
       'land',
@@ -760,6 +796,7 @@ export class Game {
     p.z += dt * (p.vz + (support ? 0 : p.inheritZ || 0))
     this.walls()
     this.vertical(i)
+    streetLeap(this, i)
     if (!p.grounded && support?.kind === 'taxi') {
       p.inheritX = p.carrierX
       p.inheritZ = p.carrierZ
@@ -775,13 +812,14 @@ export class Game {
     )
       this.mount(this.closest)
     p.speed = Math.hypot(p.vx, p.vz)
+    coffeeStop(this, dt)
     p.rattle = p.floor === street ? roughness(p.x, p.z) : 1
     if (p.riding) {
       p.foot += (p.speed * dt) / (p.floor.type === 'wood' ? 0.51 : 2.64)
       if (p.foot >= 1) {
         p.foot--
         if (p.grounded && p.floor.kind === 'taxi') this.send('taxiRoll', Math.min(1, p.speed / 8))
-        else if (p.grounded && p.rattle > 0.01)
+        else if (p.grounded && p.rattle > 0.01 && p.floor.kind !== 'cover')
           this.send('wheelJoint', { speed: p.speed * p.rattle, wood: p.floor.type === 'wood' })
       }
     }

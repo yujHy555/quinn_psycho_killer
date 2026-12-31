@@ -1,3 +1,4 @@
+import { height, stretch } from './leap.js'
 import { chassis, matTop } from './basket.js'
 import { headwear, coats } from './kit.js'
 import { reflectSky } from './lighting.js'
@@ -134,6 +135,7 @@ export async function player(root, game, sky) {
   })
   let blob = shadow(root, 0, 0, 0, 1.08, 1.64)
   const stance = footing(game, g, model, blob)
+  let leaping = false
   let current = '',
     lastLift = 0
   function play(key, speed = 1) {
@@ -151,6 +153,13 @@ export async function player(root, game, sky) {
   current = 'Idle'
   return (dt) => {
     const p = game.p
+    const t = p.riding && !p.grounded ? p.leap || 0 : 0
+    const extended = stretch(t)
+    if (leaping && !(t > 0 && t < 1)) {
+      act.Run.stop().setEffectiveTimeScale(1).setEffectiveWeight(1)
+      act.Sit.setEffectiveWeight(1)
+      leaping = false
+    }
     if (p.riding) {
       chassis(rider, p, p, false)
       g.position.set(0, matTop + 0.0107, -0.057)
@@ -179,7 +188,26 @@ export async function player(root, game, sky) {
         act.Sit.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()
         current = 'Sit'
       }
-      g.position.y = matTop + (0.0107 * g.scale.y) / 0.655
+      if (t > 0 && t < 1) {
+        // Scrub the suspended phase of Quinn's own run. Front and hind
+        // paws only extend once they are above the rim. Restore Sit before
+        // the catch so held controls or a low frame rate cannot leave him out.
+        if (!leaping) {
+          act.Run.reset().setEffectiveTimeScale(0).play()
+          leaping = true
+        }
+        act.Run.time = 0.329 + 0.201 * t
+        act.Run.setEffectiveWeight(extended)
+        act.Sit.setEffectiveWeight(1 - extended)
+        const tuck =
+          Math.sin(Math.PI * Math.min(1, t / 0.16)) ** 2 +
+          Math.sin(Math.PI * clamp((t - 0.85) / 0.15, 0, 1)) ** 2
+        g.scale.y *= 1 - 0.137 * tuck
+        g.rotation.x = 0.105 * (1 - extended) + extended * (0.5 - t) * 0.85
+        g.rotation.y += extended * (p.turnSense || 1) * 1.17
+        g.position.z -= 0.135 * extended
+      }
+      g.position.y = matTop + (0.0107 * g.scale.y) / 0.655 + height(t) * 1.17
     } else if (p.attack) play('Jump', 1.42)
     else if (!p.grounded) {
       if (p.jump < 0.9 && current !== 'Fall') play('Jump', 0.94)
@@ -215,7 +243,7 @@ export async function player(root, game, sky) {
       t.bone.rotateX(Math.cos(phase * 0.99 - j * 0.72) * 0.046 * excitement)
     }
     for (let { ear, scale } of ears) ear.scale.copy(scale).multiplyScalar(p.riding ? 0.56 : 1)
-    lastLift = p.riding ? 0.195 : p.grounded ? 0.163 : 0
+    lastLift = p.riding ? 0.195 - 0.092 * extended : p.grounded ? 0.163 : 0
     head.rotation.x -= lastLift
     stance.plant(dt)
     footprints(current, act[current].time / act[current].getClip().duration)

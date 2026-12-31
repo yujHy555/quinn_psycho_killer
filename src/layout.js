@@ -1,4 +1,5 @@
-import { hillY, slope } from './hill.js'
+import { ra } from './coffeeStop.js'
+import { hillY, slope, yaleLift } from './hill.js'
 // Local metres. De Korte & De Beer is (0,0). See docs/streets.json for
 // measured offsets. Dual carriageways use the midpoint of both lanes.
 export const X = [-122, 0, 117],
@@ -31,6 +32,7 @@ export function viaduct(z) {
 }
 export const tangent = (z) => (viaduct(z + 0.05) - viaduct(z - 0.05)) / 0.1
 export function street(x, z) {
+  if (Math.abs(x) < 8.25 && z < -96 && z >= -100) return 'Ra Coffee'
   if (z <= -528) return 'Empire Rd'
   if (z < -100)
     return z < -236 && z > -315 ? (x > -112 ? 'Summit Park' : 'Wits University') : 'Yale Rd'
@@ -82,7 +84,7 @@ export const roughness = (x, z) =>
     Math.max(0, Math.min(z > 95 ? 113 - z : 95, Math.abs(x - 53) - 34, Math.abs(x + 55) - 11) / 7),
   )
 export function asphalt(x, z) {
-  if (z <= -113.5) return hillY(z)
+  if (z <= -113.5) return hillY(z) + yaleLift(x, z)
   if (z >= 105) return deckY(z)
   let h =
     0.009 * Math.sin(2.3 * x + z) * Math.sin(2.24 * z - x) + 0.006 * Math.sin(4.2 * x + 3.7 * z)
@@ -137,6 +139,12 @@ export function district() {
     let o = solid(...args)
     props.push(o)
     return o
+  }
+  const cover = (x, z, floor = 0) => {
+    const radius = 0.51
+    return prop('cover', x, z, 2 * radius, 2 * radius, floor - 0.01, floor + 0.017, 'metal', {
+      radius,
+    })
   }
   const fish = (x, z, y = 0.85) => items.push({ x, z, y, taken: false })
   const parked = (x, z, y, yaw) => carts.push({ x, z, y, yaw })
@@ -341,9 +349,11 @@ export function district() {
           // A higher street-name bracket clears the commercial fascia
           // when looking across the carriageway from the playable side.
           const lift = border ? 0.91 : 0.48
+          const onCycleWalk = i === 0 && s < 0 && Math.abs(z + t * 8.14) < 83
+          const postX = x + s * (onCycleWalk ? 9.78 : 8.14)
           solid(
             'signpost',
-            x + s * 8.14,
+            postX,
             z + t * 8.14,
             0.13,
             0.13,
@@ -354,7 +364,7 @@ export function district() {
           )
           solid(
             'blade',
-            x + s * 9.16,
+            postX + s * 1.02,
             z + t * 8.14,
             1.88,
             0.062,
@@ -364,7 +374,7 @@ export function district() {
           )
           solid(
             'blade',
-            x + s * 8.14,
+            postX,
             z + t * 9.16,
             0.062,
             1.88,
@@ -382,7 +392,7 @@ export function district() {
               border ? 0 : 0.15,
               3.56,
               'metal',
-              { s, t, i, j, lift, radius: 0.145 },
+              { s, t, i, j, lift, postX, radius: 0.145 },
             ),
           )
         }
@@ -407,20 +417,7 @@ export function district() {
       loose('cone', x + 12, z + 4.92, 0)
       loose('divider', x + 16, z + 4.85, 0)
       loose('tyre', x + 14, z + 4.78, 0)
-      const radius = 0.43
-      prop(
-        'cover',
-        x - 8,
-        z + (i === 2 && seg === 1 ? -3 : 3),
-        2 * radius,
-        2 * radius,
-        -0.01,
-        0.017,
-        'metal',
-        {
-          radius,
-        },
-      )
+      cover(x - 8, z + (i === 2 && seg === 1 ? -3 : 3))
       if (i !== 1 || seg !== 0) for (let k of [-37, -16, 18, 34]) fish(x + k, z + (seg ? 2 : -2))
       for (let k of [-24, 0, 25]) fish(X[i] + (seg ? 2 : -2), (Z[seg] + Z[seg + 1]) / 2 + k)
     }
@@ -474,15 +471,32 @@ export function district() {
   // Low detour barriers at the limits of the playable roads.
   const gate = (x, z, ew, length = 14) =>
     prop('barrier', x, z, ew ? 0.72 : length, ew ? length : 0.72, deckY(z), deckY(z) + 1.12)
-  for (let x of [-135.45, 130.45]) gate(x, 1.5, true, 204)
+  gate(130.45, 1.5, true, 204)
+  // Continue the non-movable perimeter along the shop edge with an
+  // open railing. Keep both crossing approaches clear of bollards.
+  gate(-135.45, -92.25, true, 16.5)
+  gate(-135.45, 94.5, true, 18)
+  solid('footRail', -135.45, 0.75, 0.54, 169.5, 0, 1.143, 'metal')
+  solid('cycleWalk', -133.47, 0.75, 4.86, 169.5, -0.042, 0.15, 'tile')
+  solid('cycleBed', -129.94, 0.75, 2.2, 166.5, -0.0045, 0.0245, 'asphalt')
+  for (const z of [-72, -54, -36, -18, 18, 36, 54, 72])
+    solid('separator', -128.27, z, 0.53, 11.6, 0, 0.14, 'tile')
+  for (const z of [-66, -26, 26, 66]) {
+    prop('lamp', -131.77, z, 0.28, 0.28, 0.15, 7, 'metal', { radius: 0.14, sign: 1 })
+    for (let j = 0; j < 3; j++)
+      solid('bikeRack', -132, z + 2 + j * 0.9, 0.86, 0.07, 0.15, 1, 'metal')
+  }
   gate(-133.25, -100.45, false, 3.5)
-  gate(8.75, -100.45, false, 242.5)
+  gate((-112.5 - ra.halfWidth) / 2, ra.front, false, 112.5 - ra.halfWidth)
+  gate((130 + ra.halfWidth) / 2, ra.front, false, 130 - ra.halfWidth)
+  solid('house', 0, ra.front - 8.25, ra.halfWidth * 2, 16.5, 0, 14.4)
   gate(8.29, 103.45, false, 243.58)
   gate(-132.265, 103.45, false, 5.63)
 
   gate(viaduct(468.42), 468.42, false, 16)
   return {
     loose,
+    cover,
     buildings,
     blocks,
     solids,

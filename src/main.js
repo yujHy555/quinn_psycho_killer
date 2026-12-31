@@ -1,4 +1,6 @@
 import './style.css'
+import { leapWindow, launchSpeed } from './leap.js'
+import { coffeeCue, ra } from './coffeeStop.js'
 import { hillX, pipe, bounds, atMouth } from './hill.js'
 import { FrameMeter, LiveFPS } from './meter.js'
 import { asset } from './asset.js'
@@ -9,7 +11,7 @@ import { icon } from './icons.js'
 import { View } from './view.js'
 import { STEP, clamp, angle, dist } from './sim.js'
 import { Game, defaults } from './drive.js'
-import { X, Z, street, columns, rows, viaduct } from './layout.js'
+import { X, Z, atRamp, street, columns, rows, viaduct } from './layout.js'
 const $ = (s) => document.querySelector(s),
   panel = $('#panel'),
   tools = $('#tools'),
@@ -266,6 +268,7 @@ function open(k) {
       '</div><div class="buttons">' +
       btn('rooftop', 'Rooftop Run') +
       btn('taxi', 'Taxi roof') +
+      btn('coffee', 'Ra Coffee') +
       btn('reset', 'De Korte') +
       '</div>' +
       '<div class="buttons">' +
@@ -381,13 +384,18 @@ function action(k) {
     return
   }
   if (k === 'back') return open(origin)
-  if (['park', 'rail', 'plaza', 'downhill', 'hill', 'skate', 'empire', 'gallery'].includes(k)) {
+  if (
+    ['park', 'rail', 'plaza', 'downhill', 'hill', 'skate', 'empire', 'gallery', 'coffee'].includes(
+      k,
+    )
+  ) {
     game.visit(k)
     mark = null
     view.first = true
     view.since = 0
+    if (k === 'coffee') view.yaw = game.p.yaw
     if (k === 'gallery') game.clock = 1275
-    view.pitch = k === 'gallery' ? 0.092 : k === 'downhill' ? 0.227 : 0.234
+    view.pitch = k === 'coffee' ? 0.04 : k === 'gallery' ? 0.092 : k === 'downhill' ? 0.227 : 0.234
     return open('drive')
   }
   if (k === 'taxi') {
@@ -537,6 +545,8 @@ function map(canvas, big = false) {
     c.restore()
   }
   c.lineWidth = 1
+  c.fillStyle = '#12635c'
+  c.fillRect(-ra.halfWidth, ra.front - 7, ra.halfWidth * 2, 7)
   for (let r of game.city.blocks) {
     c.strokeStyle = '#694231'
     c.fillStyle = r.park ? '#afbd7f' : '#c69a76'
@@ -615,6 +625,7 @@ function map(canvas, big = false) {
       X.forEach((x, i) => text(columns[i], x, 35, -Math.PI / 2))
       Z.forEach((z, i) => text(rows[i], 56, z))
       text('Roof stairs ↑', -79, -14)
+      text('Ra Coffee', 0, -108)
       text('Fountain Square', 58.5, 68)
       text('↓  Nelson Mandela Bridge', -106, 111)
       text('N ↑', 142, -109)
@@ -652,6 +663,19 @@ function map(canvas, big = false) {
 }
 let prev,
   hudTime = -1
+function leapCue(p, mode) {
+  if (p.leapDuration) return p.leap >= 0.9 ? 'Back in the basket!' : 'Cat Leap'
+  if (p.landedLeap > 0) return 'Cat Leap landed!'
+  if (!p.riding) return ''
+  const r = p.floor
+  const nearingLip =
+    p.grounded &&
+    r.kind === 'ramp' &&
+    launchSpeed(p, r) > leapWindow * 9 + 0.15 &&
+    (1 - atRamp(r, p.x, p.z)) * r.len < 0.18 * (p.vx * r.dx + p.vz * r.dz)
+  if (!nearingLip && (!p.rampAir || p.vy / 9 < leapWindow)) return ''
+  return (mode === 'Gamepad' ? 'X' : mode === 'Touch' ? 'Claws' : 'F') + '  ·  Cat Leap'
+}
 function skateCue(p, mode) {
   const pad = mode === 'Gamepad',
     touch = mode === 'Touch'
@@ -661,9 +685,14 @@ function skateCue(p, mode) {
   if (p.exitSide) return 'Exit queued  ·  ' + leave + ' to cancel'
   if (p.flight) {
     if (p.flipStart !== null) return 'Air flip'
-    return p.duration - p.flight > 0.34 ? trick + '  ·  Flip' : ''
+    if (p.leapDuration) return leapCue(p, mode)
+    const remaining = p.duration - p.flight
+    if (remaining >= leapWindow)
+      return trick + '  Flip    /    ' + (pad ? 'X' : touch ? 'Leap' : 'F') + '  Cat Leap'
+    return remaining > 0.34 ? trick + '  ·  Flip' : ''
   }
   if (p.landedFlip > 0) return 'Flip landed!'
+  if (p.landedLeap > 0) return leapCue(p, mode)
   if (p.kick) return 'Carve turn'
   if (p.entryTime < 1.52)
     return touch
@@ -679,7 +708,10 @@ function update() {
   let p = game.p
   $('#energy div').style.transform = 'scaleX(' + p.boost + ')'
   $('#objective').textContent = p.skating
-    ? 'Summit · ' + p.flips + (p.flips === 1 ? ' flip' : ' flips')
+    ? 'Summit · ' +
+      p.flips +
+      (p.flips === 1 ? ' flip' : ' flips') +
+      (p.leaps ? ' · ' + p.leaps + (p.leaps === 1 ? ' leap' : ' leaps') : '')
     : p.z < -103
       ? p.z < -315
         ? 'Empire Run'
@@ -731,20 +763,27 @@ function update() {
       'aria-label',
       p.skating ? 'Ride out' : 'Ride or exit cart',
     )
+    $('#act [data-action=attack]').setAttribute(
+      'aria-label',
+      p.skating ? 'Cat Leap' : p.riding ? 'Drift or Cat Leap off a ramp' : 'Pounce',
+    )
     $('#act [data-action=jump]').setAttribute('aria-label', p.skating ? 'Air flip' : 'Jump')
   }
-  $('#context').textContent = p.skating
-    ? skateCue(p, input.mode)
-    : atMouth(p) && !(p.exitLock > 0) && (p.x - pipe.x) * p.vx <= 0
-      ? 'Drive onto the flat to skate'
-      : p.y < 0.6 && p.x > -95 && p.x < -84 && p.z < -0.2
-        ? 'Roof stairs on the left  ·  Walk or drive up'
-        : p.floor?.kind === 'stairs'
-          ? 'Follow the steps, then turn left'
-          : !p.riding && game.closest
-            ? 'Jump in or press ' +
-              (input.mode === 'Gamepad' ? 'Y' : input.mode === 'Touch' ? '▶' : 'E')
-            : ''
+  $('#context').textContent =
+    (!p.skating && leapCue(p, input.mode)) ||
+    coffeeCue(p) ||
+    (p.skating
+      ? skateCue(p, input.mode)
+      : atMouth(p) && !(p.exitLock > 0) && (p.x - pipe.x) * p.vx <= 0
+        ? 'Drive onto the flat to skate'
+        : p.y < 0.6 && p.x > -95 && p.x < -84 && p.z < -0.2
+          ? 'Roof stairs on the left  ·  Walk or drive up'
+          : p.floor?.kind === 'stairs'
+            ? 'Follow the steps, then turn left'
+            : !p.riding && game.closest
+              ? 'Jump in or press ' +
+                (input.mode === 'Gamepad' ? 'Y' : input.mode === 'Touch' ? '▶' : 'E')
+              : '')
   if (p.skating) {
     if (!dirty && prev === 'pipe') {
       map($('#map canvas'))
@@ -756,6 +795,7 @@ function update() {
             ['Carve', 'L ← →'],
             ['Pump / slow', 'RT / LT'],
             ['Air flip', 'A'],
+            ['Cat Leap', 'X'],
             ['Ride out', 'Y'],
           ]
         : input.mode === 'Touch'
@@ -764,6 +804,7 @@ function update() {
               ['Carve', 'A D / ← →'],
               ['Pump / slow', 'W S / ↑ ↓'],
               ['Air flip', 'SPACE'],
+              ['Cat Leap', 'F'],
               ['Ride out', 'E'],
             ]
     )
@@ -811,7 +852,7 @@ function loop(t) {
   if (page !== 'drive') return
   carry += dt
   while (carry >= STEP) {
-    let i = input.sample(view.yaw, game.p.riding)
+    let i = input.sample(view.yaw, game.p.riding, game.p.skating)
     for (let key of ['view', 'reset', 'map', 'shop', 'lights'])
       if (i[key]) {
         action(key)

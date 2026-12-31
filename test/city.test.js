@@ -104,7 +104,7 @@ test('fabric stays pinned and the flexible mast recovers after a stop', () => {
     for (let i = 0; i < 120; i++) {
       f.step({ vz, yaw: 0, turn }, STEP, i * STEP)
       for (let j = 1; j <= 8; j++)
-        assert.ok(Math.abs(f.pole[j].distanceTo(f.pole[j - 1]) - 0.118) < 0.0001)
+        assert.ok(Math.abs(f.pole[j].distanceTo(f.pole[j - 1]) - (j <= 4 ? 0.185 : 0.118)) < 0.0001)
       for (let j = 0; j < 5; j++) assert.ok(f.fabric[11 * j].equals(f.pole[8 - j]))
       assert.ok(f.fabric.every((pt) => pt.length() < 2))
     }

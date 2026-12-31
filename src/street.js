@@ -374,7 +374,7 @@ export function robot(g, r) {
     box(head, m.aluminium, 0, -0.9, 0.124, 0.089, 0.117, 0.194)
   }
   // Separate brackets on the far side of the footway, opposite the lenses.
-  const sx = r.s * 1.29,
+  const sx = r.postX - r.x,
     sz = r.t * 1.29
   const height = 3.54 + r.lift
   cyl(g, m.pole, sx, height / 2, sz, 0.062, height, 0.062, 14)
